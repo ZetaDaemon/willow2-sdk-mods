@@ -1,0 +1,13 @@
+[project]
+name = "coop_lib"
+version = "1.0"
+authors = [{ name = "ZetaDaemon" }]
+description = "Handles network registration to allow objects to sync in coop."
+dependencies = ["inventory_saver"]
+
+[tool.sdkmod]
+name = "Coop Lib"
+supported_games = ["BL2", "TPS"]
+
+[tool.sdkmod_release_script]
+files = ["*.py"]
