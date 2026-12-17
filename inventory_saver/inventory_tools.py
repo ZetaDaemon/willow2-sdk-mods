@@ -6,12 +6,16 @@ import unrealsdk
 from unrealsdk import logging
 
 from .item_codes import (
+    SERIAL_SKU_OFFSET,
+    SERIAL_TYPE_OFFSET,
+    WEAPON_SERIAL_FLAG,
     WILLOW_ITEM_CLASS,
     WILLOW_WEAPON_CLASS,
     ItemCodeDecodeError,
     apply_modded_item_code,
     decode_modded_item_code,
     get_item_code,
+    unpack_mod_serial,
 )
 from .saves import InvItemSaveData, ItemSaveData, PlayerSaveData, PlayerSaveItems, WeaponSaveData
 from .settings import PROTECT_ITEMS
@@ -30,7 +34,11 @@ if TYPE_CHECKING:
         WillowWeapon,
         WillowWeaponTypes,
     )
-    from unrealsdk.unreal import UClass
+
+    WeaponDefinitionData = WillowWeaponTypes.WeaponDefinitionData
+    ItemDefinitionData = WillowItemTypes.ItemDefinitionData
+    WeaponSaveGameData = PlayerSaveGame.WeaponSaveGameData
+    InventorySaveGameData = PlayerSaveGame.InventorySaveGameData
 
     ItemDefinitionData = WillowItemTypes.ItemDefinitionData
     WeaponDefinitionData = WillowWeaponTypes.WeaponDefinitionData
@@ -60,9 +68,7 @@ def collect_weapon_codes(inv_manager: WillowInventoryManager) -> dict[str, Weapo
     if inv_manager is None:
         return weapons  # pyright: ignore[reportUnreachable]
 
-    _, weapon_list = inv_manager.GetWeaponList(
-        [], True, True, EPlayerDroppability.EPD_CannotDropOrSell, True
-    )
+    _, weapon_list = inv_manager.GetWeaponList([], True, True, EPlayerDroppability.EPD_CannotDropOrSell, True)
 
     for weapon in weapon_list:
         if weapon is None or not weapon.CanBeSaved():
@@ -81,9 +87,7 @@ def collect_weapon_codes(inv_manager: WillowInventoryManager) -> dict[str, Weapo
     return weapons
 
 
-def collect_item_codes(
-    pc: WillowPlayerController, inv_manager: WillowInventoryManager
-) -> dict[str, InvItemSaveData]:
+def collect_item_codes(pc: WillowPlayerController, inv_manager: WillowInventoryManager) -> dict[str, InvItemSaveData]:
     items: dict[str, InvItemSaveData] = {}
     if inv_manager is None:
         return items  # pyright: ignore[reportUnreachable]
@@ -331,15 +335,13 @@ def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSave
         item_id = str(current.UniqueId)
         live_ids.add(item_id)
 
-        restored, record = _restore_existing_entry(
-            current, active, pending, next_backup, protect=protect
-        )
+        restored, record = _restore_existing_entry(current, active, pending, next_backup, protect=protect)
         if restored is None or record is None:
             continue
 
         mark = item.GetMark()
         quantity = item.Quantity
-        item.InitializeFromDefinitionData(restored, pawn, False)  # pyright: ignore[reportArgumentType]
+        item.InitializeFromDefinitionData(restored, pawn, False)  # ty: ignore[invalid-argument-type]  # noqa: FBT003
         item.Quantity = quantity
         item.SetMark(mark)
         new_bank[item_id] = record
@@ -368,9 +370,7 @@ def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSave
 
         definition.UniqueId = int(item_id)
         if definition._type.Name == "WeaponDefinitionData":
-            recovered = WILLOW_WEAPON_CLASS.ClassDefaultObject.CreateWeaponFromDef(
-                definition, pawn, False
-            )
+            recovered = WILLOW_WEAPON_CLASS.ClassDefaultObject.CreateWeaponFromDef(definition, pawn, False)
             put = storage.PutWeapon
         else:
             recovered = WILLOW_ITEM_CLASS.ClassDefaultObject.CreateItemFromDef(
@@ -392,3 +392,114 @@ def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSave
 
     save_data["bank"] = new_bank
     save_data["backup"]["bank"] = next_backup
+
+
+def _matches_sku(definition: WeaponDefinitionData | ItemDefinitionData, raw: bytes) -> bool:
+    balance = definition.BalanceDefinition
+    item_set = balance.DlcItemSet if balance is not None else None
+    package = item_set.PackageDef if item_set is not None else None
+    return package is not None and package.PackageId == raw[SERIAL_SKU_OFFSET]
+
+
+def restore_unloadable_weapons(save: PlayerSaveGame) -> None:
+    """Recover incoming custom SKU weapons and preserve unresolved records."""
+    pending = save.UnloadableDlcWeaponData
+    active = {entry.WeaponDefinitionData.UniqueId for entry in save.WeaponData}
+    occupied = {entry.QuickSlot for entry in save.WeaponData if int(entry.QuickSlot)}
+    recovered: set[tuple[bytes, int]] = set()
+    remove: list[int] = []
+
+    # Prefer an equipped copy over a stale backpack copy of the same serial.
+    for index in sorted(range(len(pending)), key=lambda n: int(pending[n].QuickSlot) == 0):
+        entry = pending[index]
+        raw = bytes(entry.SerialNumber.Buffer)
+        if len(raw) <= SERIAL_SKU_OFFSET or not (raw[SERIAL_TYPE_OFFSET] & WEAPON_SERIAL_FLAG):
+            continue
+        key = (raw, int(entry.Mark))
+        if key in recovered:
+            remove.append(index)
+            continue
+
+        try:
+            definition = cast(
+                "WeaponDefinitionData | None",
+                unpack_mod_serial(entry.SerialNumber, WILLOW_WEAPON_CLASS),
+            )
+        except (ItemCodeDecodeError, RuntimeError, ValueError) as exc:
+            logging.warning(f"Could not recover unloadable weapon {index}: {exc}")
+            continue
+
+        if definition is None or definition.WeaponTypeDefinition is None or not _matches_sku(definition, raw):
+            continue
+        if definition.UniqueId in active or entry.QuickSlot in occupied:
+            continue
+
+        save.WeaponData.append(
+            cast(
+                "WeaponSaveGameData",
+                unrealsdk.make_struct(
+                    "WeaponSaveGameData",
+                    WeaponDefinitionData=definition,
+                    QuickSlot=entry.QuickSlot,
+                    Mark=entry.Mark,
+                ),
+            )
+        )
+        active.add(definition.UniqueId)
+        if int(entry.QuickSlot):
+            occupied.add(entry.QuickSlot)
+        recovered.add(key)
+        remove.append(index)
+
+    for index in sorted(remove, reverse=True):
+        del pending[index]
+
+
+def restore_unloadable_items(save: PlayerSaveGame) -> None:
+    """Recover incoming custom SKU items and preserve unresolved records."""
+    pending = save.UnloadableDlcItemData
+    active = {entry.DefinitionData.UniqueId for entry in save.ItemData}
+    recovered: set[tuple[bytes, int, bool, int]] = set()
+    remove: list[int] = []
+
+    for index, entry in enumerate(pending):
+        raw = bytes(entry.SerialNumber.Buffer)
+        if len(raw) <= SERIAL_SKU_OFFSET or raw[SERIAL_TYPE_OFFSET] & WEAPON_SERIAL_FLAG:
+            continue
+        key = (raw, entry.Quantity, entry.bEquipped, int(entry.Mark))
+        if key in recovered:
+            remove.append(index)
+            continue
+
+        try:
+            definition = cast(
+                "ItemDefinitionData | None",
+                unpack_mod_serial(entry.SerialNumber, WILLOW_ITEM_CLASS),
+            )
+        except (ItemCodeDecodeError, RuntimeError, ValueError) as exc:
+            logging.warning(f"Could not recover unloadable item {index}: {exc}")
+            continue
+
+        if definition is None or definition.ItemDefinition is None or not _matches_sku(definition, raw):
+            continue
+        if definition.UniqueId in active:
+            continue
+
+        save.ItemData.append(
+            cast(
+                "InventorySaveGameData",
+                unrealsdk.make_struct(
+                    "InventorySaveGameData",
+                    DefinitionData=definition,
+                    Quantity=entry.Quantity,
+                    bEquipped=entry.bEquipped,
+                    Mark=entry.Mark,
+                ),
+            )
+        )
+        active.add(definition.UniqueId)
+        recovered.add(key)
+        remove.append(index)
+
+    for index in reversed(remove):
+        del pending[index]

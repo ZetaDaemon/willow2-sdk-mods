@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import ExitStack
+from copy import copy
 from typing import TYPE_CHECKING, Any, cast
 
 import unrealsdk
@@ -17,39 +19,27 @@ from .inventory_tools import (
     remove_backed_up_inv_codes,
     restore_item_codes,
     restore_storage_codes,
+    restore_unloadable_items,
+    restore_unloadable_weapons,
     restore_weapon_codes,
 )
-from .item_codes import ItemCodeDecodeError, get_item_code
-from .sanity_saver_importer import (
-    find_sanity_saver_saves,
-    import_bank,
-    import_inventory,
-    import_stash,
-)
-from .saves import (
-    PlayerSaveData,
-    load_player_save,
-    load_stash_save,
-    save_player_save,
-    save_stash_save,
-)
-from .settings import (
-    IGNORE_LOAD_WARNING,
-    PROTECT_ITEMS,
-    REFRESH_VENDORS,
-    REMOVE_MODDED_GROUND_ITEMS,
-)
+from .item_codes import ItemCodeDecodeError, apply_modded_item_code, get_item_code, portable_save_definition
+from .sanity_saver_importer import find_sanity_saver_saves, import_bank, import_inventory, import_stash
+from .saves import PlayerSaveData, load_player_save, load_stash_save, save_player_save, save_stash_save
+from .settings import IGNORE_LOAD_WARNING, PROTECT_ITEMS, REFRESH_VENDORS, REMOVE_MODDED_GROUND_ITEMS
 from .ui import LOAD_WARNING_BOX
 
 if TYPE_CHECKING:
     from bl2.Engine import Actor, WillowInventoryDefinition
     from bl2.WillowGame import (
         PlayerSaveGame,
+        PlayerStandIn,
         WillowInventoryManager,
         WillowInventoryStorage,
         WillowItemTypes,
         WillowPickup,
         WillowPlayerController,
+        WillowPlayerPawnDataManager,
         WillowVendingMachine,
         WillowWeaponTypes,
     )
@@ -70,12 +60,11 @@ else:
 
 
 WILLOW_INVENTORY_MANGER_CLASS = unrealsdk.find_class("WillowInventoryManager")
+_disk_saves: list[ExitStack] = []
 
 
-@hook("WillowGame.WillowPlayerController:GeneratePlayerSaveGame")  # pyright: ignore[reportArgumentType]
-def generate_save(
-    obj: WillowPlayerController, _args: WrappedStruct, _ret: Any, _func: BoundFunction
-) -> None:
+@hook("WillowGame.WillowPlayerController:GeneratePlayerSaveGame")  # ty: ignore[invalid-argument-type]
+def generate_save(obj: WillowPlayerController, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
     inv_manager = obj.GetPawnInventoryManager()
     if inv_manager is None:
         return
@@ -93,18 +82,73 @@ def generate_save(
     save_player_save(obj.SaveGameFileId, save_data)
 
 
-@hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame")  # pyright: ignore[reportArgumentType]
+@hook("WillowGame.WillowSaveGameManager:SaveGame")
+def prepare_disk_save(
+    _obj: Any,
+    args: WrappedStruct,
+    _ret: Any,
+    _func: BoundFunction,
+) -> None:
+    """Remove registered modded assets before disk serialization."""
+    restore = ExitStack()
+    _disk_saves.append(restore)
+
+    save = args.SaveGame
+    if save is None or save.SaveGameId < 0:
+        return
+
+    try:
+        records = load_player_save(save.SaveGameId)
+    except (OSError, ValueError) as exc:
+        logging.warning(f"Leaving inventory unchanged for save {save.SaveGameId}: {exc}")
+        return
+
+    for entries, field, codes in (
+        (save.WeaponData, "WeaponDefinitionData", records["weapons"]),
+        (save.ItemData, "DefinitionData", records["items"]),
+    ):
+        for entry in entries:
+            current = getattr(entry, field)
+            record = codes.get(str(current.UniqueId))
+
+            if record is None:
+                continue
+
+            try:
+                portable = portable_save_definition(current, record["code"])
+            except (ValueError, RuntimeError) as exc:
+                logging.warning(f"Leaving inventory entry {current.UniqueId} unchanged: {exc}")
+                continue
+
+            if portable is not None:
+                restore.callback(setattr, entry, field, copy(current))
+                setattr(entry, field, portable)
+
+
+@hook("WillowGame.WillowSaveGameManager:SaveGame", Type.POST_UNCONDITIONAL)
+def finish_disk_save(*_: Any) -> None:
+    """Restore the original definitions after disk serialization."""
+    if _disk_saves:
+        _disk_saves.pop().close()
+
+
+@hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame")  # ty: ignore[invalid-argument-type]
 def load_save(
     obj: WillowPlayerController,
     args: WillowPlayerController.LoadPlayerSaveGame.args,
     _ret: Any,
     _func: BoundFunction,
 ) -> None:
-    if not obj.IsLocalPlayerController():
+    save = args.NewSaveGame
+    if save is None:
         return
 
-    save = args.NewSaveGame
-    if save is None or save.SaveGameId < 0:
+    if not obj.IsLocalPlayerController():
+        restore_unloadable_weapons(save)
+        restore_unloadable_items(save)
+        return
+
+    if save.SaveGameId < 0:
         return
 
     save_data = load_player_save(save.SaveGameId)
@@ -121,10 +165,8 @@ def load_save(
     save_player_save(save.SaveGameId, save_data)
 
 
-@hook("WillowGame.WillowInventoryStorage:Close")  # pyright: ignore[reportArgumentType]
-def close_storage(
-    obj: WillowInventoryStorage, _args: WrappedStruct, _ret: Any, _func: BoundFunction
-) -> None:
+@hook("WillowGame.WillowInventoryStorage:Close")  # ty: ignore[invalid-argument-type]
+def close_storage(obj: WillowInventoryStorage, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
     if not obj.ChestIsOpen:
         return
 
@@ -139,7 +181,7 @@ def close_storage(
 
     if obj == outer.TheBank:
         save_data = load_player_save(owner.SaveGameFileId)
-        saver = lambda the_save: save_player_save(owner.SaveGameFileId, the_save)
+        saver = lambda the_save: save_player_save(owner.SaveGameFileId, the_save)  # noqa: E731
 
     elif obj == outer.TheStash:
         save_data = load_stash_save()
@@ -153,7 +195,7 @@ def close_storage(
     saver(save_data)
 
 
-@hook("WillowGame.WillowInventoryStorage:Open", Type.POST)  # pyright: ignore[reportArgumentType]
+@hook("WillowGame.WillowInventoryStorage:Open", Type.POST)  # ty: ignore[invalid-argument-type]
 def open_storage(
     obj: WillowInventoryStorage,
     _args: WrappedStruct,
@@ -207,9 +249,12 @@ def validate_definition(*_: Any) -> tuple[type[Block], bool]:
     return Block, True
 
 
-@hook("WillowGame.WillowVendingMachine:SetFeaturedItem")  # pyright: ignore[reportArgumentType]
+@hook("WillowGame.WillowVendingMachine:SetFeaturedItem")  # ty: ignore[invalid-argument-type]
 def refresh_vendor(
-    obj: WillowVendingMachine, _args: WrappedStruct, _ret: Any, _func: BoundFunction
+    obj: WillowVendingMachine,
+    _args: WrappedStruct,
+    _ret: Any,
+    _func: BoundFunction,
 ) -> type[Block] | None:
 
     if not REFRESH_VENDORS.value:
@@ -226,7 +271,7 @@ def refresh_vendor(
     return Block
 
 
-@hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame", Type.POST)  # pyright: ignore[reportArgumentType]
+@hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame", Type.POST)  # ty: ignore[invalid-argument-type]
 def post_load_save(
     obj: WillowPlayerController,
     _args: WillowPlayerController.LoadPlayerSaveGame.args,
@@ -241,9 +286,12 @@ def post_load_save(
     clear_pending_warning()
 
 
-@hook("WillowGame.WillowPickup:ShouldSaveInPopulationSystem")  # pyright: ignore[reportArgumentType]
+@hook("WillowGame.WillowPickup:ShouldSaveInPopulationSystem")  # ty: ignore[invalid-argument-type]
 def skip_unserializable_pickup(
-    obj: WillowPickup, _args: WrappedStruct, _ret: Any, _func: BoundFunction
+    obj: WillowPickup,
+    _args: WrappedStruct,
+    _ret: Any,
+    _func: BoundFunction,
 ) -> tuple[type[Block], bool] | None:
     if not REMOVE_MODDED_GROUND_ITEMS.value or not obj.bCanBeSavedAcrossLevelTransition:
         return None
@@ -256,3 +304,56 @@ def skip_unserializable_pickup(
         unrealsdk.logging.error(f"Could not check ground pickup for serialization: {exc}")
 
     return None
+
+
+@hook("WillowGame.WillowPlayerPawnDataManager:LoadPlayerPawnDataAsync")  # ty: ignore[invalid-argument-type]
+def load_data_async(
+    _obj: WillowPlayerPawnDataManager,
+    args: WillowPlayerPawnDataManager.LoadPlayerPawnDataAsync.args,
+    _ret: Any,
+    _func: BoundFunction,
+) -> None:
+    if args.Payload is None or not args.Payload.Class._inherits(unrealsdk.find_class("PlayerStandIn")):
+        return
+    standin = cast("PlayerStandIn", args.Payload)
+    if standin.WorldInfo.GetStreamingPersistentMapName() != "menumap":
+        return
+
+    save = standin.SaveGame
+    if save is None or save.SaveGameId < 0:
+        return
+
+    try:
+        save_data = load_player_save(save.SaveGameId)
+    except (ValueError, OSError):
+        return
+
+    for weapon in save.WeaponData:
+        if weapon.QuickSlot == 0:
+            continue
+        record = save_data["weapons"].get(str(weapon.WeaponDefinitionData.UniqueId))
+        if record is None:
+            continue
+
+        try:
+            def_data, missing = apply_modded_item_code(record["code"], weapon.WeaponDefinitionData, warn_missing=False)
+        except ItemCodeDecodeError:
+            continue
+
+        if not missing:
+            weapon.WeaponDefinitionData = def_data  # ty: ignore[invalid-assignment]
+
+    for item in save.ItemData:
+        if not item.bEquipped:
+            continue
+        record = save_data["items"].get(str(item.DefinitionData.UniqueId))
+        if record is None:
+            continue
+
+        try:
+            def_data, missing = apply_modded_item_code(record["code"], item.DefinitionData, warn_missing=False)
+        except ItemCodeDecodeError:
+            continue
+
+        if not missing:
+            item.DefinitionData = def_data  # ty: ignore[invalid-assignment]

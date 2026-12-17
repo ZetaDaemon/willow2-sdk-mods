@@ -13,7 +13,14 @@ from mods_base import Game
 from unrealsdk import logging
 from unrealsdk.unreal import UClass, WrappedStruct
 
-from inventory_saver.object_cache import find_object
+from .object_cache import find_object
+
+try:
+    import coop_lib
+except ModuleNotFoundError as exc:
+    if exc.name != "coop_lib":
+        raise
+    coop_lib = None
 
 if TYPE_CHECKING:
     from bl2.Engine import WillowInventory
@@ -98,21 +105,21 @@ ITEM_DEFINITION_HIGH_BITS_MASK = 0x01
 REPLACEMENT_VERSION_OFFSET = 0
 REPLACEMENT_DATA_OFFSET = 1
 REPLACEMENT_FORMAT_VERSION = 0
-MAX_REPLACEMENT_PAYLOAD_SIZE = 65_536
+MAX_REPLACEMENT_PAYLOAD_SIZE = 65536
 REPLACEMENT_MASK = struct.Struct("<H")
 REPLACEMENT_INTEGER = struct.Struct("<i")
 HIGHEST_REPLACEMENT_BIT = 15
 OBJECT_PATH_TERMINATOR = b"\x00"
 INTEGER_OVERRIDE_FIELDS = {"ManufacturerGradeIndex", "GameStage"}
 
+SERIAL_SKU_OFFSET = 7
+
 
 class ItemCodeDecodeError(ValueError):
     """An item code is malformed or cannot be unpacked by the game."""
 
 
-def _definition_overrides(
-    original: DefinitionData, regenerated: DefinitionData
-) -> dict[str, str | int | None]:
+def _definition_overrides(original: DefinitionData, regenerated: DefinitionData) -> dict[str, str | int | None]:
     if original._type != regenerated._type:
         msg = "Regenerated item has a different definition type"
         raise ItemCodeDecodeError(msg)
@@ -126,9 +133,7 @@ def _definition_overrides(
         if value == regenerated._get_field(field):
             continue
 
-        overrides[field.Name] = (
-            value if value is None or isinstance(value, int) else value._path_name()
-        )
+        overrides[field.Name] = value if value is None or isinstance(value, int) else value._path_name()
 
     return overrides
 
@@ -197,6 +202,77 @@ def _unpack_serial(buffer: bytearray, inventory_class: UClass) -> tuple[bool, De
     return success, definition
 
 
+def unpack_mod_serial(
+    serial: InventorySerialNumber,
+    inventory_class: UClass,
+) -> DefinitionData | None:
+    """Recover a serial belonging to a registered custom SKU."""
+    if coop_lib is None:
+        return None
+
+    buffer = bytearray(serial.Buffer)
+    sku_id = buffer[SERIAL_SKU_OFFSET]
+
+    if not coop_lib.is_mod_sku(sku_id):
+        return None
+
+    success, definition = _unpack_serial(buffer, inventory_class)
+
+    if not success or definition.BalanceDefinition is None:
+        return None
+
+    return definition
+
+
+def _portable_serial_input(
+    definition: DefinitionData, fields: tuple[str, ...]
+) -> tuple[DefinitionData, dict[str, str]]:
+    if coop_lib is None:
+        return definition, {}
+
+    overrides = {}
+    for field in fields:
+        if field in INTEGER_OVERRIDE_FIELDS:
+            continue
+
+        asset = getattr(definition, field)
+        if asset is None:
+            continue
+        if coop_lib.is_modded_asset(asset):
+            overrides[field] = asset._path_name()
+
+    if not overrides:
+        return definition, {}
+
+    portable = copy(definition)
+    for field in overrides:
+        setattr(portable, field, None)
+
+    return portable, overrides
+
+
+def portable_save_definition(definition: DefinitionData, code: str) -> DefinitionData | None:
+    """Strip registered references only if the saved code can restore each one."""
+    is_weapon = definition._type.Name == "WeaponDefinitionData"
+    fields = WEAPON_CODE_FIELDS if is_weapon else ITEM_CODE_FIELDS
+
+    portable, paths = _portable_serial_input(definition, fields)
+    if not paths:
+        return None
+
+    base, replacements = _split_modded_code(code)
+    buffer = validate_serial(base)
+
+    if bool(buffer[SERIAL_TYPE_OFFSET] & WEAPON_SERIAL_FLAG) != is_weapon:
+        return None
+
+    overrides = _decode_overrides(replacements, fields)
+    if any(overrides.get(field) != path for field, path in paths.items()):
+        return None
+
+    return portable
+
+
 def get_item_code(item: WillowInventory) -> str | None:
     if not (item.Class._inherits(WILLOW_WEAPON_CLASS) or item.Class._inherits(WILLOW_ITEM_CLASS)):
         return None
@@ -205,28 +281,27 @@ def get_item_code(item: WillowInventory) -> str | None:
     if def_data is None:
         return None
 
-    primary_field = (
-        "WeaponTypeDefinition" if item.Class._inherits(WILLOW_WEAPON_CLASS) else "ItemDefinition"
-    )
+    primary_field = "WeaponTypeDefinition" if item.Class._inherits(WILLOW_WEAPON_CLASS) else "ItemDefinition"
     if getattr(def_data, primary_field) is None:
         return None
 
     is_weapon = item.Class._inherits(WILLOW_WEAPON_CLASS)
     fields = WEAPON_CODE_FIELDS if is_weapon else ITEM_CODE_FIELDS
 
-    serial, _ = item.PackSerialNumber(def_data)  # pyright: ignore[reportArgumentType]
+    portable, registered_overrides = _portable_serial_input(def_data, fields)
+    serial, _ = item.PackSerialNumber(portable)  # pyright: ignore[reportArgumentType]
     base_code = pack_serial(serial)
     buffer = validate_serial(base64.b64decode(base_code, validate=True))
     success, unpacked = _unpack_serial(buffer, item.Class)
 
     if not success and not (
-        _serial_has_no_primary_definition(buffer, is_weapon)
-        and getattr(unpacked, primary_field) is None
+        _serial_has_no_primary_definition(buffer, is_weapon) and getattr(unpacked, primary_field) is None
     ):
         msg = "The game could not unpack the inventory serial for comparison"
         raise ItemCodeDecodeError(msg)
 
     overrides = _definition_overrides(def_data, unpacked)
+    overrides.update(registered_overrides)
     if not overrides:
         return None
 
@@ -242,10 +317,7 @@ def _split_modded_code(code: str) -> tuple[bytes, bytes]:
 
     try:
         base_text, replacements_text = code[len(prefix) : -1].split("|")
-        return (
-            base64.b64decode(base_text, validate=True),
-            base64.b64decode(replacements_text, validate=True),
-        )
+        return (base64.b64decode(base_text, validate=True), base64.b64decode(replacements_text, validate=True))
     except ValueError as exc:
         msg = "Invalid modded item code payload"
         raise ItemCodeDecodeError(msg) from exc
@@ -343,14 +415,11 @@ def _serial_has_no_primary_definition(buffer: bytearray, is_weapon: bool) -> boo
         return buffer[offset] == ALL_BITS_SET_BYTE and (buffer[offset + 1] & mask) == mask
 
     mask = ITEM_DEFINITION_HIGH_BITS_MASK
-    return (
-        buffer[offset] == buffer[offset + 1] == ALL_BITS_SET_BYTE
-        and (buffer[offset + 2] & mask) == mask
-    )
+    return buffer[offset] == buffer[offset + 1] == ALL_BITS_SET_BYTE and (buffer[offset + 2] & mask) == mask
 
 
 def _apply_overrides(
-    definition: DefinitionData, overrides: dict[str, str | int | None]
+    definition: DefinitionData, overrides: dict[str, str | int | None], *, warn_missing: bool = True
 ) -> dict[str, str]:
     missing: dict[str, str] = {}
 
@@ -359,7 +428,8 @@ def _apply_overrides(
             try:
                 part = find_object(value)
             except ValueError:
-                logging.warning(f"Could not find object {value!r} for {name}")
+                if warn_missing:
+                    logging.warning(f"Could not find object {value!r} for {name}")
                 missing[name] = value
                 continue
             setattr(definition, name, part)
@@ -369,9 +439,7 @@ def _apply_overrides(
     return missing
 
 
-def decode_modded_item_code(
-    code: str, inventory_class: UClass | None = None
-) -> tuple[DefinitionData, dict[str, str]]:
+def decode_modded_item_code(code: str, inventory_class: UClass | None = None) -> tuple[DefinitionData, dict[str, str]]:
     base, replacements = _split_modded_code(code)
     buffer = validate_serial(base)
 
@@ -406,7 +474,10 @@ def decode_modded_item_code(
 
 
 def apply_modded_item_code(
-    code: str, current: DefinitionData
+    code: str,
+    current: DefinitionData,
+    *,
+    warn_missing: bool = True,
 ) -> tuple[DefinitionData, dict[str, str]]:
     base, replacements = _split_modded_code(code)
     buffer = validate_serial(base)
@@ -420,5 +491,20 @@ def apply_modded_item_code(
     overrides = _decode_overrides(replacements, fields)
 
     definition = copy(current)
-    missing = _apply_overrides(definition, overrides)
+    inventory_class = WILLOW_WEAPON_CLASS if is_weapon else WILLOW_ITEM_CLASS
+
+    # Recover missing vanilla assets from the portable serial.
+    success, portable = _unpack_serial(buffer, inventory_class)
+
+    if success:
+        for field in fields:
+            if field in INTEGER_OVERRIDE_FIELDS or field in overrides:
+                continue
+
+            if getattr(definition, field) is None:
+                asset = getattr(portable, field)
+                if asset is not None:
+                    setattr(definition, field, asset)
+
+    missing = _apply_overrides(definition, overrides, warn_missing=warn_missing)
     return definition, missing

@@ -171,8 +171,7 @@ def _commit_import(
         return 0
 
     backup = path.with_name(f"{path.name}.bak")
-    if not backup.exists():
-        _atomic_write(backup, original)
+    _atomic_write(backup, original)
 
     if updated != save_data:
         _atomic_write(destination, _json_bytes(updated))

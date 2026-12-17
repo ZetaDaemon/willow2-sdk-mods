@@ -1,7 +1,7 @@
 from mods_base import get_pc
 from ui_utils import OptionBox, OptionBoxButton
 
-from .saves import load_player_save
+from .saves import load_player_save, save_player_save
 
 RETURN_BUTTON = OptionBoxButton("Quit", "Return to the main menu.")
 CONTINUE_BUTTON = OptionBoxButton("Continue", "Continue playing.")
@@ -21,6 +21,7 @@ def on_select(option: OptionBox, button: OptionBoxButton) -> None:
     save_id = pc.SaveGameFileId
     save_data = load_player_save(save_id)
     save_data["backup"] = {"weapons": {}, "items": {}, "bank": {}}
+    save_player_save(save_id, save_data)
 
 
 LOAD_WARNING_BOX = OptionBox(
