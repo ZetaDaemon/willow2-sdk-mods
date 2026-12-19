@@ -188,6 +188,10 @@ def is_modded_asset(asset: UObject | None) -> bool:
 def _is_asset_object(obj: UObject) -> bool:
     """Check if an object should be registed in the asset library."""
     obj_cls = obj.Class
+
+    if obj == obj_cls.ClassDefaultObject:
+        return False
+
     if obj_cls._inherits(WEAPON_TYPE_CLASS):
         return True
 

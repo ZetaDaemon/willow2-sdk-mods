@@ -22,7 +22,6 @@ from typing import TYPE_CHECKING, cast
 
 import unrealsdk
 from mods_base import Game
-from unrealsdk import logging
 
 from .thiscall import POINTER_SIZE_32BIT
 
@@ -205,16 +204,6 @@ def refresh_package_maps(packages: dict[UObject, int]) -> None:
                 continue
 
             generations = _read_header(package._get_address() + BL2_GENERATION_COUNT)
-            logging.warning(
-                f"Map={package_map._path_name()} "
-                f"Package={package.Name} "
-                f"Generations={generations.num} "
-                f"Expected={packages[package]} "
-                f"LocalGeneration={entry.local_generation} "
-                f"RemoteGeneration={entry.remote_generation} "
-                f"ObjectBase={entry.object_base} "
-                f"ObjectCount={entry.object_count}",
-            )
 
             if generations.num != packages[package] or not 0 < entry.local_generation < generations.num:
                 continue
@@ -227,12 +216,7 @@ def refresh_package_maps(packages: dict[UObject, int]) -> None:
             if not 0 <= counts[entry.local_generation - 1] < counts[-1] <= slots.num:
                 continue
 
-            previous = entry.local_generation
             entry.local_generation = generations.num
-            logging.info(
-                f"Map={package_map._path_name()} Package={package.Name} "
-                f"LocalGeneration={previous}->{entry.local_generation} Slots={counts[-1]}",
-            )
 
 
 def initialise_package_net_data(package: UObject, guid: bytes) -> None:

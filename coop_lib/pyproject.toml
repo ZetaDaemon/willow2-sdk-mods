@@ -2,7 +2,12 @@
 name = "coop_lib"
 version = "1.0"
 authors = [{ name = "ZetaDaemon" }]
-description = "Handles network registration to allow objects to sync in coop."
+description = """
+Handles network registration to allow objects to sync in coop.
+
+ALL PLAYERS MUST USE THE SAME MODS AND HAVE THE SAME DLCS OTHERWISE IT MAY NOT WORK.
+Inventory Saver is a requirement to ensure modded parts do not break saves."""
+
 dependencies = ["inventory_saver"]
 
 [tool.sdkmod]
