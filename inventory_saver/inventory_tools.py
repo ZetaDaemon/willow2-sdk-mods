@@ -68,7 +68,7 @@ def collect_weapon_codes(inv_manager: WillowInventoryManager) -> dict[str, Weapo
     if inv_manager is None:
         return weapons  # pyright: ignore[reportUnreachable]
 
-    _, weapon_list = inv_manager.GetWeaponList([], True, True, EPlayerDroppability.EPD_CannotDropOrSell, True)
+    *_, weapon_list = inv_manager.GetWeaponList([], True, True, EPlayerDroppability.EPD_CannotDropOrSell, True)
 
     for weapon in weapon_list:
         if weapon is None or not weapon.CanBeSaved():
@@ -92,8 +92,8 @@ def collect_item_codes(pc: WillowPlayerController, inv_manager: WillowInventoryM
     if inv_manager is None:
         return items  # pyright: ignore[reportUnreachable]
 
-    _, item_list = inv_manager.GetItemList([], EPlayerDroppability.EPD_CannotDropOrSell, True)
-    _, item_list = pc.FixAllItemsList(item_list)
+    *_, item_list = inv_manager.GetItemList([], EPlayerDroppability.EPD_CannotDropOrSell, True)
+    *_, item_list = pc.FixAllItemsList(item_list)
 
     for item in item_list:
         if item is None:

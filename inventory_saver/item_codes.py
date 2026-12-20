@@ -198,7 +198,7 @@ def _unpack_serial(buffer: bytearray, inventory_class: UClass) -> tuple[bool, De
     args = WrappedStruct(unpacker.func)
     args.SerialNumber.Buffer = buffer
     args.SerialNumber.State = SerialNumberState.SNS_Full
-    success, _, definition = unpacker(args)
+    success, _, definition = unpacker(args.SerialNumber, args.Def)
     return success, definition
 
 
@@ -455,11 +455,7 @@ def decode_modded_item_code(code: str, inventory_class: UClass | None = None) ->
 
     overrides = _decode_overrides(replacements, fields)
 
-    unpacker = inventory_class.ClassDefaultObject.UnpackSerialNumber
-    args = WrappedStruct(unpacker.func)
-    args.SerialNumber.Buffer = buffer
-    args.SerialNumber.State = SerialNumberState.SNS_Full
-    success, _, definition = unpacker(args)
+    success, definition = _unpack_serial(buffer, inventory_class)
 
     primary_field = fields[0]
     if not success and not (
