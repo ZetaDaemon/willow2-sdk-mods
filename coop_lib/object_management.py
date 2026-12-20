@@ -9,8 +9,8 @@ import unrealsdk
 from mods_base import ENGINE, Game, ObjectFlags
 from unrealsdk import logging
 
-from . import bl2_net_index
-from .bl2_guid_cache import register_package_guid
+from .guid_cache import register_package_guid
+from .net_index import register_net_index
 from .package_reader import (
     initialise_package_net_data,
     read_package_net_data_wrapped,
@@ -35,8 +35,6 @@ if TYPE_CHECKING:
     NameBasedObjectPath = Object.NameBasedObjectPath
 
     SKURuntimeLibrarySet = AssetLibraryManager.SKURuntimeLibrarySet
-
-register_net_index = bl2_net_index.register_net_index if Game.get_current() == Game.BL2 else None
 
 
 class EAssetLibrary(IntEnum):
@@ -185,7 +183,7 @@ def is_modded_asset(asset: UObject | None) -> bool:
     return asset is not None and asset._path_name().casefold() in _MODDED_ASSET_PATHS
 
 
-def _is_asset_object(obj: UObject) -> bool:
+def _is_asset_object(obj: UObject) -> bool:  # noqa: PLR0911
     """Check if an object should be registed in the asset library."""
     obj_cls = obj.Class
 
@@ -301,8 +299,6 @@ def gen_net_ids() -> None:
     Both peers must collect the same objects before this call. NetIndex is local
     to a package. Asset library indices are assigned separately by build_asset_library.
     """
-    if register_net_index is None:
-        return
     for package, objects in _PENDING_NET_OBJECTS.items():
         if not objects:
             continue
@@ -640,8 +636,6 @@ def is_mod_sku(sku_id: int) -> bool:
 
 def initialise_cloned_package(package: UObject) -> None:
     """Initialise and register a freshly cloned outermost package."""
-    if Game.get_current() != Game.BL2:
-        return
     if package.Outer is not None:
         return
     if not package.Class._inherits(PKG_CLASS):
@@ -652,7 +646,7 @@ def initialise_cloned_package(package: UObject) -> None:
     package_name = package._path_name().casefold()
     # This namespace is shared by every peer. It identifies a name, not a content
     # version. Both peers must still run matching mods and collect the same objects.
-    guid = sha256(f"CoopLib/BL2/v1/{package_name}".encode()).digest()[:16]
+    guid = sha256(f"CoopLib/Willow/{package_name}".encode()).digest()[:16]
 
     initialise_package_net_data(package, guid)
     register_package_guid(package)

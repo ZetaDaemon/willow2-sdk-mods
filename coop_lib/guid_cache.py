@@ -13,9 +13,20 @@ from functools import cache
 from typing import TYPE_CHECKING
 
 import unrealsdk
-from mods_base import Game, ObjectFlags, get_pc
+from mods_base import ObjectFlags, get_pc
 
-from .package_reader import BL2_OBJECT_NAME_OFFSET, BL2_PACKAGE_GUID_OFFSET, BL2_PACKAGE_GUID_SIZE
+from .offsets import (
+    GUID_CACHE_FREE_COUNT_OFFSET,
+    GUID_CACHE_INSERT,
+    GUID_CACHE_MAP_OFFSET,
+    GUID_CACHE_NAME_SIZE,
+    GUID_CACHE_PAYLOAD_SIZE,
+    GUID_CACHE_ROW_SIZE,
+    GUID_CACHE_VTABLE_RVA,
+    OBJECT_NAME_OFFSET,
+    PACKAGE_GUID_OFFSET,
+    PACKAGE_GUID_SIZE,
+)
 from .thiscall import POINTER_SIZE_32BIT, executable_base, make_thiscall
 
 if TYPE_CHECKING:
@@ -24,17 +35,7 @@ if TYPE_CHECKING:
     from unrealsdk.unreal import UObject
 
 _CACHE_NAME = "CoopLibRuntimeGuidCache"
-_VTABLE_RVA = 0x1382BB8
-_INSERT_RVA = 0x1D1850
-_INSERT_LENGTH = 0x18E
-_INSERT_SHA256 = "065ee8e5c51cfafe7364c1ed66b9e051f2c1e7542fd77ddec3630b98065d0f76"
 
-# UGuidCache contains an inline native map starting immediately after UObject.
-_MAP_OFFSET = 0x3C
-_FREE_COUNT_OFFSET = 0x2C  # Relative to the map, not to the cache object.
-_NAME_SIZE = 8  # Two process-local FName words (index and instance number).
-_PAYLOAD_SIZE = _NAME_SIZE + BL2_PACKAGE_GUID_SIZE
-_ROW_SIZE = _PAYLOAD_SIZE + 8  # Unreal manages the hash chain and bucket index.
 _HEADER = struct.Struct("<Iii")
 
 
@@ -42,18 +43,18 @@ _HEADER = struct.Struct("<Iii")
 def _insert() -> CFuncPtr:
     """Bind the shared FName/FGuid insertion routine. ECX points to the map itself."""
     return make_thiscall(
-        rva=_INSERT_RVA,
+        rva=GUID_CACHE_INSERT.rva,
         restype=c.c_void_p,
         argtypes=(c.c_void_p, c.c_void_p, c.c_void_p),
-        length=_INSERT_LENGTH,
-        expected_sha256=_INSERT_SHA256,
+        length=GUID_CACHE_INSERT.length,
+        expected_sha256=GUID_CACHE_INSERT.sha256,
     )
 
 
 def _rows(table: int) -> tuple[int, int]:
     # Only our own append-only cache has dense rows. Never scan a vanilla cache this way.
     data, count, capacity = _HEADER.unpack(c.string_at(table, _HEADER.size))
-    holes = c.c_int32.from_address(table + _FREE_COUNT_OFFSET).value
+    holes = c.c_int32.from_address(table + GUID_CACHE_FREE_COUNT_OFFSET).value
     if holes or not 0 <= count <= capacity or (capacity and not data):
         msg = "Invalid Coop Lib GUID map or unexpected free slots"
         raise RuntimeError(msg)
@@ -73,17 +74,17 @@ def _runtime_cache() -> tuple[UObject, dict[bytes, bytes]]:
         msg = "Could not obtain Coop Lib's transient GuidCache"
         raise RuntimeError(msg)
     address = obj._get_address()
-    if c.c_uint32.from_address(address).value != executable_base() + _VTABLE_RVA:
+    if c.c_uint32.from_address(address).value != executable_base() + GUID_CACHE_VTABLE_RVA:
         msg = "Unexpected BL2 GuidCache layout"
         raise RuntimeError(msg)
 
     obj.ObjectFlags |= ObjectFlags.KEEP_ALIVE
     # Rebuild our lookup after a Python module reload, reusing the rooted Unreal object.
-    data, count = _rows(address + _MAP_OFFSET)
+    data, count = _rows(address + GUID_CACHE_MAP_OFFSET)
     entries = {}
     for index in range(count):
-        row = c.string_at(data + _ROW_SIZE * index, _PAYLOAD_SIZE)
-        entries[row[:_NAME_SIZE]] = row[_NAME_SIZE:]
+        row = c.string_at(data + GUID_CACHE_ROW_SIZE * index, GUID_CACHE_PAYLOAD_SIZE)
+        entries[row[:GUID_CACHE_NAME_SIZE]] = row[GUID_CACHE_NAME_SIZE:]
     return obj, entries
 
 
@@ -96,7 +97,7 @@ def _lookup(pc: UObject, name: str) -> bytes:
 def _append_guid(obj: UObject, package: UObject, payload: bytes, expected_count: int) -> None:
     """Insert one key/value pair and verify the row after any native reallocation."""
     addr = package._get_address()
-    table = obj._get_address() + _MAP_OFFSET
+    table = obj._get_address() + GUID_CACHE_MAP_OFFSET
     _, count = _rows(table)
     if count != expected_count:
         msg = "Coop Lib GUID map changed unexpectedly"
@@ -105,7 +106,7 @@ def _append_guid(obj: UObject, package: UObject, payload: bytes, expected_count:
     # The pair holds pointers to the package fields. Unreal copies the values.
     # EAX returns the address of the output index. Replacing a key is unexpected.
     insert = _insert()
-    pair = (c.c_void_p * 2)(addr + BL2_OBJECT_NAME_OFFSET, addr + BL2_PACKAGE_GUID_OFFSET)
+    pair = (c.c_void_p * 2)(addr + OBJECT_NAME_OFFSET, addr + PACKAGE_GUID_OFFSET)
     index = c.c_int32(-1)
     replaced = c.c_int32(-1)
     result = insert(table, c.byref(index), pair, c.byref(replaced))
@@ -113,7 +114,7 @@ def _append_guid(obj: UObject, package: UObject, payload: bytes, expected_count:
     if result != c.addressof(index) or index.value != count or replaced.value != 0 or new_count != count + 1:
         msg = f"Unexpected GUID insertion result for {package.Name}"
         raise RuntimeError(msg)
-    if c.string_at(data + _ROW_SIZE * index.value, _PAYLOAD_SIZE) != payload:
+    if c.string_at(data + GUID_CACHE_ROW_SIZE * index.value, GUID_CACHE_PAYLOAD_SIZE) != payload:
         msg = f"GUID map entry mismatch for {package.Name}"
         raise RuntimeError(msg)
 
@@ -124,8 +125,8 @@ def register_package_guid(package: UObject) -> None:
     Assign a deterministic GUID before calling. Repeated registration of the same
     name and GUID is harmless. Changing a registered package's GUID is rejected.
     """
-    if Game.get_current() != Game.BL2 or c.sizeof(c.c_void_p) != POINTER_SIZE_32BIT:
-        msg = "Runtime GUID registration requires BL2 Win32"
+    if c.sizeof(c.c_void_p) != POINTER_SIZE_32BIT:
+        msg = "Runtime GUID registration requires BL2/TPS Win32"
         raise RuntimeError(msg)
     if (
         package.Outer is not None
@@ -136,8 +137,8 @@ def register_package_guid(package: UObject) -> None:
         raise ValueError(msg)
 
     addr = package._get_address()
-    name = c.string_at(addr + BL2_OBJECT_NAME_OFFSET, _NAME_SIZE)
-    guid = c.string_at(addr + BL2_PACKAGE_GUID_OFFSET, BL2_PACKAGE_GUID_SIZE)
+    name = c.string_at(addr + OBJECT_NAME_OFFSET, GUID_CACHE_NAME_SIZE)
+    guid = c.string_at(addr + PACKAGE_GUID_OFFSET, PACKAGE_GUID_SIZE)
     if not any(guid):
         msg = f"{package.Name} has a zero GUID"
         raise ValueError(msg)

@@ -23,6 +23,15 @@ from typing import TYPE_CHECKING, cast
 import unrealsdk
 from mods_base import Game
 
+from .offsets import (
+    GENERATION_COUNT_OFFSET,
+    NET_OBJECT_COUNT_OFFSET,
+    PACKAGE_GUID_OFFSET,
+    PACKAGE_GUID_SIZE,
+    PACKAGE_MAP_LIST_OFFSET,
+    TPS_NET_OBJECT_OFFSET,
+    net_objects_address,
+)
 from .thiscall import POINTER_SIZE_32BIT
 
 if TYPE_CHECKING:
@@ -33,16 +42,6 @@ if TYPE_CHECKING:
     AnimSetMeshLinkup = AnimSet.AnimSetMeshLinkup
     AppliedSkillEffect = Skill.AppliedSkillEffect
 
-
-BL2_OBJECT_NAME_OFFSET = 0x2C
-BL2_PACKAGE_GUID_SIZE = 16
-BL2_PACKAGE_GUID_OFFSET = 0x5C
-BL2_NET_OBJECT_OFFSET = 0x70
-BL2_NET_OBJECT_COUNT_OFFSET = 0x7C
-BL2_GENERATION_COUNT = 0x80
-# SetNetIndex tests this bit on the outermost package. The flag's original name is unknown.
-BL2_PACKAGE_FLAGS_OFFSET = 0xDC
-BL2_NET_INDEX_DISABLED = 0x04
 
 _retained_donors = []
 
@@ -75,9 +74,6 @@ class PackageInfo(ctypes.Structure):
     ]
 
 
-PACKAGE_MAP_LIST_OFFSET = 0x3C
-
-
 def _get_struct_field_address(struct: WrappedStruct, field_name: str) -> int:
     prop = struct._type._find_prop(field_name)
     return struct._get_address() + prop.Offset_Internal
@@ -95,9 +91,48 @@ def _read_header(address: int) -> TArray32:
     return header
 
 
+_HEADER_WORDS = _HEADER_SIZE // ctypes.sizeof(ctypes.c_int32)
+
+
+def _assign_net_objects_pointer(package: UObject) -> None:
+    """Allocate an empty TPS NetObjects array header using Unreal's allocator.
+
+    The donor's three zeroed int32 elements form an empty TArray32 header.
+    Transfer ownership of that allocation to the package by clearing the
+    donor's header, preventing Unreal from freeing the allocation when the
+    donor is destroyed.
+    """
+    if Game.get_current() != Game.TPS or ctypes.sizeof(ctypes.c_void_p) != POINTER_SIZE_32BIT:
+        msg = "NetObjects pointer allocation requires TPS Win32"
+        raise RuntimeError(msg)
+
+    pointer = ctypes.c_uint32.from_address(package._get_address() + TPS_NET_OBJECT_OFFSET)
+    if pointer.value:
+        return
+
+    donor = cast("AnimSetMeshLinkup", unrealsdk.make_struct("AnimSetMeshLinkup"))
+    donor.BoneToTrackTable = [0] * _HEADER_WORDS
+
+    donor_address = _get_struct_field_address(donor, "BoneToTrackTable")
+    header = _read_header(donor_address)
+    data = header.data
+
+    if not data or header.num != _HEADER_WORDS or data % 8:
+        msg = "Invalid NetObjects header allocation"
+        raise RuntimeError(msg)
+
+    if ctypes.string_at(data, _HEADER_SIZE) != bytes(_HEADER_SIZE):
+        msg = "NetObjects header allocation was not zero-initialised"
+        raise RuntimeError(msg)
+
+    # Detach the allocation before transferring ownership to the package.
+    ctypes.memset(donor_address, 0, _HEADER_SIZE)
+    pointer.value = data
+
+
 def net_object_slots(package: UObject) -> TArray32:
     """Read the live network slot header for a BL2 package."""
-    return _read_header(package._get_address() + BL2_NET_OBJECT_OFFSET)
+    return _read_header(net_objects_address(package))
 
 
 def read_package_net_data_wrapped(package: UObject) -> tuple[AnimSetMeshLinkup, AppliedSkillEffect]:
@@ -109,8 +144,8 @@ def read_package_net_data_wrapped(package: UObject) -> tuple[AnimSetMeshLinkup, 
     pointers, preserving null slots and the order of every existing index.
     """
     base = package._get_address()
-    objects = _read_header(base + BL2_NET_OBJECT_OFFSET)
-    generations = _read_header(base + BL2_GENERATION_COUNT)
+    objects = _read_header(net_objects_address(package))
+    generations = _read_header(base + GENERATION_COUNT_OFFSET)
 
     count_donor = cast(
         "AnimSetMeshLinkup",
@@ -149,8 +184,8 @@ def write_package_net_data_wrapped(
     """
     base = package._get_address()
     pairs = (
-        (base + BL2_NET_OBJECT_OFFSET, _get_struct_field_address(object_donor, "Contexts")),
-        (base + BL2_GENERATION_COUNT, _get_struct_field_address(count_donor, "BoneToTrackTable")),
+        (net_objects_address(package), _get_struct_field_address(object_donor, "Contexts")),
+        (base + GENERATION_COUNT_OFFSET, _get_struct_field_address(count_donor, "BoneToTrackTable")),
     )
 
     swaps = []
@@ -183,7 +218,7 @@ def refresh_package_maps(packages: dict[UObject, int]) -> None:
     master entry stale. Exact class matching excludes connection PackageMapLevel
     objects whose base indices may already be in use.
     """
-    if Game.get_current() != Game.BL2 or ctypes.sizeof(ctypes.c_void_p) != POINTER_SIZE_32BIT:
+    if ctypes.sizeof(ctypes.c_void_p) != POINTER_SIZE_32BIT:
         return
 
     lookup = {pkg._get_address(): pkg for pkg in packages}
@@ -203,7 +238,7 @@ def refresh_package_maps(packages: dict[UObject, int]) -> None:
             if package is None:
                 continue
 
-            generations = _read_header(package._get_address() + BL2_GENERATION_COUNT)
+            generations = _read_header(package._get_address() + GENERATION_COUNT_OFFSET)
 
             if generations.num != packages[package] or not 0 < entry.local_generation < generations.num:
                 continue
@@ -211,7 +246,7 @@ def refresh_package_maps(packages: dict[UObject, int]) -> None:
                 continue
 
             # Only advertise a generation backed by an installed object table.
-            slots = _read_header(package._get_address() + BL2_NET_OBJECT_OFFSET)
+            slots = _read_header(net_objects_address(package))
             counts = (ctypes.c_int32 * generations.num).from_address(generations.data)
             if not 0 <= counts[entry.local_generation - 1] < counts[-1] <= slots.num:
                 continue
@@ -226,22 +261,26 @@ def initialise_package_net_data(package: UObject, guid: bytes) -> None:
     both arrays are empty. A stale count prevents the zero-to-one transition.
     Never apply this to a loaded vanilla or previously registered package.
     """
-    if Game.get_current() != Game.BL2 or ctypes.sizeof(ctypes.c_void_p) != POINTER_SIZE_32BIT:
-        msg = "Package initialisation requires BL2 Win32"
+    if ctypes.sizeof(ctypes.c_void_p) != POINTER_SIZE_32BIT:
+        msg = "Package initialisation requires BL2/TPS Win32"
         raise RuntimeError(msg)
 
-    if len(guid) != BL2_PACKAGE_GUID_SIZE or not any(guid):
+    if len(guid) != PACKAGE_GUID_SIZE or not any(guid):
         msg = "Expected a non-zero 16-byte GUID"
         raise ValueError(msg)
 
     base = package._get_address()
-    objects = _read_header(base + BL2_NET_OBJECT_OFFSET)
-    generations = _read_header(base + BL2_GENERATION_COUNT)
+
+    if Game.get_current() == Game.TPS:
+        _assign_net_objects_pointer(package)
+
+    objects = _read_header(net_objects_address(package))
+    generations = _read_header(base + GENERATION_COUNT_OFFSET)
 
     for header in (objects, generations):
         if header.data or header.num or header.capacity:
             msg = f"{package} already has network data"
             raise ValueError(msg)
 
-    ctypes.memmove(base + BL2_PACKAGE_GUID_OFFSET, guid, len(guid))
-    ctypes.c_int32.from_address(base + BL2_NET_OBJECT_COUNT_OFFSET).value = 0
+    ctypes.memmove(base + PACKAGE_GUID_OFFSET, guid, len(guid))
+    ctypes.c_int32.from_address(base + NET_OBJECT_COUNT_OFFSET).value = 0
