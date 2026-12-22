@@ -19,8 +19,8 @@ URU_180 = 32768
 URU_TO_RADIANS = math.pi / URU_180
 RADIANS_TO_URU = URU_180 / math.pi
 
-VECTOR_SCRIPT_STRUCT: UStruct = unrealsdk.find_object("ScriptStruct", "Core.Object:Vector")  # ty: ignore[invalid-assignment]
-ROTATOR_SCRIPT_STRUCT: UStruct = unrealsdk.find_object("ScriptStruct", "Core.Object:Rotator")  # ty: ignore[invalid-assignment]
+VECTOR_SCRIPT_STRUCT = cast("UStruct", unrealsdk.find_object("ScriptStruct", "Core.Object:Vector"))
+ROTATOR_SCRIPT_STRUCT = cast("UStruct", unrealsdk.find_object("ScriptStruct", "Core.Object:Rotator"))
 
 
 class StructWrapper[T: WrappedStruct = WrappedStruct]:

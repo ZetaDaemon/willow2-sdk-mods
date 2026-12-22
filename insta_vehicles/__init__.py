@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import unrealsdk
 from mods_base import BoolOption, GroupedOption, SpinnerOption, build_mod, get_pc, hook, keybind
@@ -9,20 +9,15 @@ from unrealsdk.hooks import Block
 from insta_vehicles.ucaching import ObjReferenceByName
 
 if TYPE_CHECKING:
-    from bl2.Core import Object  # pyright: ignore[reportMissingModuleSource]
     from bl2.WillowGame import (
-        CustomizationDefinition,  # pyright: ignore[reportMissingModuleSource]
-        MissionObjectiveDefinition,  # pyright: ignore[reportMissingModuleSource]
-        MissionTracker,  # pyright: ignore[reportMissingModuleSource]
-        VehicleSpawnStationGFxDefinition,  # pyright: ignore[reportMissingModuleSource]
-        VSSUIDefinition,  # pyright: ignore[reportMissingModuleSource]
-        WillowGlobals,  # pyright: ignore[reportMissingModuleSource]
-        WillowPlayerController,  # pyright: ignore[reportMissingModuleSource]
+        CustomizationDefinition,
+        MissionObjectiveDefinition,
+        MissionTracker,
+        VehicleSpawnStationGFxDefinition,
+        VSSUIDefinition,
+        WillowGlobals,
+        WillowPlayerController,
     )
-
-    EInputEvent = Object.EInputEvent
-else:
-    EInputEvent = unrealsdk.find_enum("EInputEvent")
 
 VEHICLE_SLOT = 0
 
@@ -47,64 +42,86 @@ SHOCK_FANBOAT = "Shock Fan Boat"
 
 VSSUIDEFS: dict[str, ObjReferenceByName[VSSUIDefinition]] = {
     ROCKET_RUNNER: ObjReferenceByName(
-        "VSSUIDefinition", "GD_Globals.VehicleSpawnStation.VSSUI_RocketRunner"
+        "VSSUIDefinition",
+        "GD_Globals.VehicleSpawnStation.VSSUI_RocketRunner",
     ),
     MG_RUNNER: ObjReferenceByName(
-        "VSSUIDefinition", "GD_Globals.VehicleSpawnStation.VSSUI_MGRunner"
+        "VSSUIDefinition",
+        "GD_Globals.VehicleSpawnStation.VSSUI_MGRunner",
     ),
     CATAPULT_TECHNICAL: ObjReferenceByName(
-        "VSSUIDefinition", "GD_Globals.VehicleSpawnStation.VSSUI_CatapultTechnical"
+        "VSSUIDefinition",
+        "GD_Globals.VehicleSpawnStation.VSSUI_CatapultTechnical",
     ),
     SAWBLADE_TECHNICAL: ObjReferenceByName(
-        "VSSUIDefinition", "GD_Globals.VehicleSpawnStation.VSSUI_SawBladeTechnical"
+        "VSSUIDefinition",
+        "GD_Globals.VehicleSpawnStation.VSSUI_SawBladeTechnical",
     ),
     HARPOON_HOVERCRAFT: ObjReferenceByName(
-        "VSSUIDefinition", "GD_OrchidPackageDef.Vehicles.VSSUI_HarpoonHovercraft"
+        "VSSUIDefinition",
+        "GD_OrchidPackageDef.Vehicles.VSSUI_HarpoonHovercraft",
     ),
     ROCKET_HOVERCRAFT: ObjReferenceByName(
-        "VSSUIDefinition", "GD_OrchidPackageDef.Vehicles.VSSUI_RocketHovercraft"
+        "VSSUIDefinition",
+        "GD_OrchidPackageDef.Vehicles.VSSUI_RocketHovercraft",
     ),
     SAWBLADE_HOVERCRAFT: ObjReferenceByName(
-        "VSSUIDefinition", "GD_OrchidPackageDef.Vehicles.VSSUI_SawBladeHovercraft"
+        "VSSUIDefinition",
+        "GD_OrchidPackageDef.Vehicles.VSSUI_SawBladeHovercraft",
     ),
     CORROSIVE_FANBOAT: ObjReferenceByName(
-        "VSSUIDefinition", "GD_SagePackageDef.Vehicles.VSSUI_CorrosiveFanBoat"
+        "VSSUIDefinition",
+        "GD_SagePackageDef.Vehicles.VSSUI_CorrosiveFanBoat",
     ),
     INCENDIARY_FANBOAT: ObjReferenceByName(
-        "VSSUIDefinition", "GD_SagePackageDef.Vehicles.VSSUI_IncendiaryFanBoat"
+        "VSSUIDefinition",
+        "GD_SagePackageDef.Vehicles.VSSUI_IncendiaryFanBoat",
     ),
     SHOCK_FANBOAT: ObjReferenceByName(
-        "VSSUIDefinition", "GD_SagePackageDef.Vehicles.VSSUI_ShockFanBoat"
+        "VSSUIDefinition",
+        "GD_SagePackageDef.Vehicles.VSSUI_ShockFanBoat",
     ),
 }
 
 RUNNER_OBJECTIVE: ObjReferenceByName[MissionObjectiveDefinition] = ObjReferenceByName(
-    "MissionObjectiveDefinition", "GD_Episode03.M_Ep3_CatchARide:InstallNetworkInterfaceModule"
+    "MissionObjectiveDefinition",
+    "GD_Episode03.M_Ep3_CatchARide:InstallNetworkInterfaceModule",
 )
 TECHNICAL_OBJECTIVE: ObjReferenceByName[MissionObjectiveDefinition] = ObjReferenceByName(
-    "MissionObjectiveDefinition", "GD_Episode06.M_Ep6_RescueRoland:HelpBuildCar"
+    "MissionObjectiveDefinition",
+    "GD_Episode06.M_Ep6_RescueRoland:HelpBuildCar",
 )
 HOVERCRAFT_OBJECTIVE: ObjReferenceByName[MissionObjectiveDefinition] = ObjReferenceByName(
-    "MissionObjectiveDefinition", "GD_Orchid_Plot_Mission02.M_Orchid_PlotMission02:ScanSkiff"
+    "MissionObjectiveDefinition",
+    "GD_Orchid_Plot_Mission02.M_Orchid_PlotMission02:ScanSkiff",
 )
 FANBOAT_OBJECTIVE: ObjReferenceByName[MissionObjectiveDefinition] = ObjReferenceByName(
-    "MissionObjectiveDefinition", "GD_Sage_Ep1.M_Sage_Mission01:DefendRepair"
+    "MissionObjectiveDefinition",
+    "GD_Sage_Ep1.M_Sage_Mission01:DefendRepair",
 )
 
-despawn_on_exit = BoolOption("Despawn on exit", False)
+despawn_on_exit = BoolOption("Despawn on exit", value=False)
 skip_animations = BoolOption(
-    "Skip Animations", False, description="Skip the enter and exit animations"
+    "Skip Animations",
+    value=False,
+    description="Skip the enter and exit animations",
 )
-prefer_technical = BoolOption("Prefer Technical", False)
+prefer_technical = BoolOption("Prefer Technical", value=False)
 runner_option = SpinnerOption("Runner", MG_RUNNER, [MG_RUNNER, ROCKET_RUNNER])
 technical_option = SpinnerOption(
-    "Technical", SAWBLADE_TECHNICAL, [SAWBLADE_TECHNICAL, CATAPULT_TECHNICAL]
+    "Technical",
+    SAWBLADE_TECHNICAL,
+    [SAWBLADE_TECHNICAL, CATAPULT_TECHNICAL],
 )
 hovercraft_option = SpinnerOption(
-    "Hovercraft", HARPOON_HOVERCRAFT, [HARPOON_HOVERCRAFT, ROCKET_HOVERCRAFT, SAWBLADE_HOVERCRAFT]
+    "Hovercraft",
+    HARPOON_HOVERCRAFT,
+    [HARPOON_HOVERCRAFT, ROCKET_HOVERCRAFT, SAWBLADE_HOVERCRAFT],
 )
 fanboat_option = SpinnerOption(
-    "Fan Boat", SHOCK_FANBOAT, [CORROSIVE_FANBOAT, INCENDIARY_FANBOAT, SHOCK_FANBOAT]
+    "Fan Boat",
+    SHOCK_FANBOAT,
+    [CORROSIVE_FANBOAT, INCENDIARY_FANBOAT, SHOCK_FANBOAT],
 )
 
 vehicle_choices_group = GroupedOption(
@@ -113,8 +130,17 @@ vehicle_choices_group = GroupedOption(
 )
 
 
+def get_wpc() -> WillowPlayerController:
+    """Wrap get_pc to return a WillowPlayerController."""
+    return cast("WillowPlayerController", get_pc())
+
+
 def find_spawn_station_def() -> VehicleSpawnStationGFxDefinition | None:
-    for stationdef in unrealsdk.find_all("VehicleSpawnStationGFxDefinition"):
+    """Look for a spawn station in the current world."""
+    for stationdef in cast(
+        "list[VehicleSpawnStationGFxDefinition]",
+        unrealsdk.find_all("VehicleSpawnStationGFxDefinition"),
+    ):
         if stationdef == stationdef.Class.ClassDefaultObject:
             continue
         if len(stationdef.SupportedTags) == 0:
@@ -126,7 +152,8 @@ def find_spawn_station_def() -> VehicleSpawnStationGFxDefinition | None:
 def get_customisation_for_vehicle_def(
     vehicle_def: VSSUIDefinition,
 ) -> CustomizationDefinition | None:
-    pc: WillowPlayerController = get_pc()
+    """Get the saved customisation for a vehicle."""
+    pc = get_wpc()
     for customisation in pc.ChosenVehicleCustomizations:
         if vehicle_def.VehicleFamily == customisation.FamilyDef:
             return customisation.CustomizationDef[VEHICLE_SLOT]
@@ -134,30 +161,37 @@ def get_customisation_for_vehicle_def(
 
 
 def station_supports_vehicle(
-    station_def: VehicleSpawnStationGFxDefinition, vehicle_def: VSSUIDefinition
+    station_def: VehicleSpawnStationGFxDefinition,
+    vehicle_def: VSSUIDefinition,
 ) -> bool:
+    """Check if a spawn station supports the target vehicle.
+
+    Basically just checks for dlc vehicles.
+    """
     return set(vehicle_def.RequiredTags).issubset(
-        list(station_def.SupportedTags) + list(station_def.RequiredTags)
+        list(station_def.SupportedTags) + list(station_def.RequiredTags),
     )
 
 
 def lookup_vehicle_def(vehicle_name: str) -> VSSUIDefinition | None:
-    if (vehicle_ref := VSSUIDEFS.get(vehicle_name)) is not None and (
-        vehicle_def := vehicle_ref()
-    ) is not None:
+    """Find a vehicle by name."""
+    if (vehicle_ref := VSSUIDEFS.get(vehicle_name)) is not None and (vehicle_def := vehicle_ref()) is not None:
         return vehicle_def
     return None
 
 
 def has_completed_objective(objective_ref: ObjReferenceByName[MissionObjectiveDefinition]) -> bool:
-    pc: WillowPlayerController = get_pc()
+    """Check if a mission objective is completed."""
+    pc = get_wpc()
     mission_tracker: MissionTracker = pc.WorldInfo.GRI.MissionTracker
-    return (objective := objective_ref()) and mission_tracker.IsObjectiveBitSet(
-        objective, objective.ObjectiveCount
+    return (objective := objective_ref()) is not None and mission_tracker.IsObjectiveBitSet(
+        objective,
+        objective.ObjectiveCount,
     )
 
 
 def get_vehicle_def(station: VehicleSpawnStationGFxDefinition) -> VSSUIDefinition | None:
+    """Get the vehicle for the target station based on mod settings."""
     if (
         (
             has_completed_objective(TECHNICAL_OBJECTIVE)
@@ -185,19 +219,22 @@ def get_vehicle_def(station: VehicleSpawnStationGFxDefinition) -> VSSUIDefinitio
     return None
 
 
-WILLOW_GLOBALS_CLASS_DEFAULT: WillowGlobals = unrealsdk.find_class(
-    "WillowGlobals"
-).ClassDefaultObject
+WILLOW_GLOBALS_CLASS_DEFAULT = cast(
+    "WillowGlobals",
+    unrealsdk.find_class(
+        "WillowGlobals",
+    ).ClassDefaultObject,
+)
 
 
-@keybind("Summon Vehicle", event_filter=EInputEvent.IE_Pressed)
-def summon_vehicle() -> None:
-    pc: WillowPlayerController = get_pc()
+@keybind("Summon Vehicle")
+def summon_vehicle() -> None:  # noqa: D103
+    pc = get_wpc()
     willow_globals = WILLOW_GLOBALS_CLASS_DEFAULT.GetWillowGlobals()
     pop_master = willow_globals.GetPopulationMaster()
-    using_vehicle, vehicle = pc.IsUsingVehicleEx(True, None)
+    using_vehicle, vehicle = pc.IsUsingVehicleEx(True, None)  # noqa: FBT003
 
-    if using_vehicle:
+    if using_vehicle and vehicle is not None:
         vehicle.DriverLeave(skip_animations.value)
         if despawn_on_exit.value:
             pop_master.DespawnVehicleFromVehicleSpawnStation(VEHICLE_SLOT)
@@ -207,23 +244,34 @@ def summon_vehicle() -> None:
         return
 
     vehicle_def = get_vehicle_def(stationdef)
+    if vehicle_def is None:
+        return
+
     data_manager = willow_globals.GetPlayerPawnDataManager()
     spawn_def = data_manager.LoadVSSVehicleDefinition(vehicle_def.PathToVSSDefinition, pc)
+
     if pop_master.GetVehicleFromVehicleSpawnStation(VEHICLE_SLOT) is not None:
         pop_master.DespawnVehicleFromVehicleSpawnStation(VEHICLE_SLOT)
+
     pop_master.SpawnVehicleFromVehicleSpawnStation(
-        VEHICLE_SLOT, spawn_def, pc.Pawn.Location, pc.Pawn.Rotation
+        VEHICLE_SLOT,
+        spawn_def,
+        pc.Pawn.Location,
+        pc.Pawn.Rotation,
     )
+
     if (vehicle := pop_master.GetVehicleFromVehicleSpawnStation(VEHICLE_SLOT)) is None:
         return
+
     vehicle.InitiateCustomizationRequest(get_customisation_for_vehicle_def(vehicle_def))
     vehicle.TryToRide(pc.Pawn, skip_animations.value)
 
 
 @hook("WillowGame.WillowPlayerController:ExitVehicle")
 def exit_vehicle(pc: WillowPlayerController, *_: Any) -> type[Block]:
-    using_vehicle, vehicle = pc.IsUsingVehicleEx(True, None)
-    if not using_vehicle:
+    """Despawn the vehicle when exiting."""
+    using_vehicle, vehicle = pc.IsUsingVehicleEx(True, None)  # noqa: FBT003
+    if not using_vehicle or vehicle is None:
         return Block
     vehicle.DriverLeave(skip_animations.value)
 
