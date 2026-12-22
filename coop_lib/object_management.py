@@ -344,7 +344,7 @@ def _get_object_path(obj: UObject) -> NameBasedObjectPath:
     components = []
     current = obj
 
-    while current.Outer is not None:
+    while cast("UObject|None", current.Outer) is not None:
         components.append(current)
         current = current.Outer
 
@@ -360,7 +360,7 @@ def _get_object_path(obj: UObject) -> NameBasedObjectPath:
     mask = sum(
         1 << index
         for index, component in enumerate(components[:-1], start)
-        if component.Class != PKG_CLASS and component.Outer.Class == PKG_CLASS  # ty: ignore[missing-union-attribute]
+        if component.Class != PKG_CLASS and component.Outer.Class == PKG_CLASS
     )
 
     return cast(
