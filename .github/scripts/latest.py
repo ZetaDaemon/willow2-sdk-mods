@@ -111,10 +111,6 @@ def get_release_row(name: str, version: str) -> str:
 
 def publish_latest(versions: dict[str, str], updates: dict[Path, Version], sha: str) -> None:
     """Publish passing version bumps while retaining unchanged mods."""
-    if not updates:
-        LOGGER.info("Latest is up to date.")
-        return
-
     merged = versions | {path.stem: str(version) for path, version in updates.items()}
     MANIFEST.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     assets = [str(path) for path in updates]
@@ -126,6 +122,12 @@ def publish_latest(versions: dict[str, str], updates: dict[Path, Version], sha: 
             *(get_release_row(name, version) for name, version in sorted(merged.items())),
         ],
     )
+
+    if not updates:
+        if versions:
+            LOGGER.info("Refreshing Latest release description.")
+            gh("release", "edit", "latest", "--notes", notes)
+        return
 
     if not versions:
         LOGGER.info("Creating Latest with %d mods.", len(assets))
