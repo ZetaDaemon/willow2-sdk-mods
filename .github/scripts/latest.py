@@ -92,6 +92,23 @@ def get_published_versions() -> dict[str, str]:
     return versions
 
 
+def get_release_row(name: str, version: str) -> str:
+    """Generate a Markdown table row with a direct download link."""
+    metadata = REPO_ROOT / name / "pyproject.toml"
+
+    with metadata.open("rb") as file:
+        tools = tomllib.load(file)["tool"]
+
+    display_name = tools["sdkmod"]["name"]
+    as_zip = tools["sdkmod_release_script"].get("as_zip", False)
+    extension = "zip" if as_zip else "sdkmod"
+
+    repository = os.environ["GITHUB_REPOSITORY"]
+    url = f"https://github.com/{repository}/releases/download/latest/{name}.{extension}"
+
+    return f"| [{display_name}]({url}) | {version} |"
+
+
 def publish_latest(versions: dict[str, str], updates: dict[Path, Version], sha: str) -> None:
     """Publish passing version bumps while retaining unchanged mods."""
     if not updates:
@@ -106,7 +123,7 @@ def publish_latest(versions: dict[str, str], updates: dict[Path, Version], sha: 
         [
             "| Mod | Version |",
             "| --- | --- |",
-            *(f"| {name} | {version} |" for name, version in sorted(merged.items())),
+            *(get_release_row(name, version) for name, version in sorted(merged.items())),
         ],
     )
 
