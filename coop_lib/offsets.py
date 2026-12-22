@@ -101,14 +101,14 @@ TPS_NET_OBJECT_OFFSET = 0x60
 
 
 def _bl2_net_objects_address(package: UObject) -> int:
-    return package._get_address() + _BL2_NET_OBJECT_OFFSET
+    return package._get_address() + _BL2_NET_OBJECT_OFFSET  # noqa: SLF001
 
 
 def _tps_net_objects_address(package: UObject) -> int:
-    address = ctypes.c_uint32.from_address(package._get_address() + TPS_NET_OBJECT_OFFSET).value
+    address = ctypes.c_uint32.from_address(package._get_address() + TPS_NET_OBJECT_OFFSET).value  # noqa: SLF001
 
     if not address:
-        msg = f"{package._path_name()} has no NetObjects table"
+        msg = f"{package._path_name()} has no NetObjects table"  # noqa: SLF001
         raise ValueError(msg)
 
     return address

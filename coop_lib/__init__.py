@@ -14,9 +14,10 @@ from .object_management import (
     build_asset_library,
     gen_net_ids,
     is_mod_item_set,
+    is_mod_sku,
+    is_modded_asset,
+    register_asset_for_netsync,
 )
-from .object_management import is_mod_sku as is_mod_sku
-from .object_management import is_modded_asset as is_modded_asset
 
 if TYPE_CHECKING:
     from bl2.Engine import WillowInventory, WorldInfo
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     ENetMode = WorldInfo.ENetMode
 else:
     ENetMode = unrealsdk.find_enum("ENetMode")
+
 
 # Constructor is loaded later by the legacy mod loader.
 try:
@@ -45,6 +47,8 @@ except ModuleNotFoundError as exc:
     commands = []
 else:
     commands = [netsync, register_asset_package]
+
+__all__ = ["is_mod_sku", "is_modded_asset", "register_asset_for_netsync"]
 
 
 @hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame")  # ty: ignore[invalid-argument-type]

@@ -1,3 +1,4 @@
+# ruff: noqa: SLF001
 """BL2 Win32 package and package map memory used on the game thread.
 
 UPackage

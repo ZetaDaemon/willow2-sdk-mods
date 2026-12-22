@@ -16,3 +16,6 @@ download = "https://github.com/ZetaDaemon/willow2-sdk-mods/releases/download/nig
 
 [tool.sdkmod_release_script]
 files = ["*.md", "*.py", "*.txt"]
+
+[tool.sdkmod_release_script.modworkshop]
+mod_id = 60113

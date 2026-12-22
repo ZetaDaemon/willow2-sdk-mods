@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import cast
 
 import unrealsdk
 from unrealsdk.unreal import UClass, UObject, WeakPointer
@@ -37,7 +38,7 @@ class ObjReferenceByName[T: UObject = UObject](ObjReference[T]):
 
     def get_object(self) -> T:
         """Get the object using find_object."""
-        return unrealsdk.find_object(self.cls, self.name)
+        return cast("T", unrealsdk.find_object(self.cls, self.name))
 
 
 @dataclass
@@ -52,14 +53,13 @@ class ObjReferenceConstructed[T: UObject = UObject](ObjReference[T]):
 
     def get_object(self) -> T:
         """Construct the object."""
-        return unrealsdk.construct_object(
-            self.cls,
-            None if self.outer is None else self.outer(),
-            self.name,
-            self.flags,
-            None if self.template is None else self.template(),
+        return cast(
+            "T",
+            unrealsdk.construct_object(
+                self.cls,
+                None if self.outer is None else self.outer(),
+                self.name,
+                self.flags,
+                None if self.template is None else self.template(),
+            ),
         )
-
-
-def register_submodule() -> None:
-    return None

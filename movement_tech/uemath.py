@@ -12,20 +12,61 @@ import unrealsdk
 
 if TYPE_CHECKING:
     from bl2.Core import Object
+    from unrealsdk.unreal import UField, UStruct, WrappedStruct
 
 
 URU_180 = 32768
 URU_TO_RADIANS = math.pi / URU_180
 RADIANS_TO_URU = URU_180 / math.pi
 
-VECTOR_SCRIPT_STRUCT = unrealsdk.find_object("ScriptStruct", "Core.Object:Vector")
-ROTATOR_SCRIPT_STRUCT = unrealsdk.find_object("ScriptStruct", "Core.Object:Rotator")
+VECTOR_SCRIPT_STRUCT: UStruct = unrealsdk.find_object("ScriptStruct", "Core.Object:Vector")  # ty: ignore[invalid-assignment]
+ROTATOR_SCRIPT_STRUCT: UStruct = unrealsdk.find_object("ScriptStruct", "Core.Object:Rotator")  # ty: ignore[invalid-assignment]
 
 
-class Vector:
+class StructWrapper[T: WrappedStruct = WrappedStruct]:
+    """Wrapper around a WrappedStruct.
+
+    Fields are defined with a StructField for direct access as python properties.
+    """
+
+    _wrapped_struct: T
+
+    @property
+    def wrapped_struct(self) -> T:
+        """Get the internal wrapped struct."""
+        return self._wrapped_struct
+
+
+class StructField[T]:
+    """Accessor for wrapped struct fields."""
+
+    field: UField
+
+    def __init__(self, field: UField) -> None:  # noqa: D107
+        self.field = field
+
+    @overload
+    def __get__(self, instance: None, owner: type) -> Self: ...
+    @overload
+    def __get__(self, instance: StructWrapper, owner: type) -> T: ...
+
+    def __get__(self, instance: StructWrapper | None, owner: type) -> T | Self:
+        """Get the field value."""
+        if instance is None:
+            return self
+        return instance.wrapped_struct._get_field(self.field)  # noqa: SLF001
+
+    def __set__(self, instance: StructWrapper, value: T) -> None:
+        """Set the field value."""
+        instance.wrapped_struct._set_field(self.field, value)  # noqa: SLF001
+
+
+class Vector(StructWrapper["Object.Vector"]):
     """Wrapper around Object.Vector to provide the math functions."""
 
-    _wrapped_struct: Object.Vector
+    x = StructField[float](VECTOR_SCRIPT_STRUCT._find_prop("X"))  # noqa: SLF001
+    y = StructField[float](VECTOR_SCRIPT_STRUCT._find_prop("Y"))  # noqa: SLF001
+    z = StructField[float](VECTOR_SCRIPT_STRUCT._find_prop("Z"))  # noqa: SLF001
 
     @overload
     def __init__(self, struct: Object.Vector | Object.Rotator | Rotator | None = None) -> None: ...
@@ -47,43 +88,16 @@ class Vector:
         if struct is not None:
             if isinstance(struct, Rotator):
                 self._wrapped_struct = Rotator.to_vector(struct.wrapped_struct)
-            elif struct._type == VECTOR_SCRIPT_STRUCT:
+            elif struct._type == VECTOR_SCRIPT_STRUCT:  # noqa: SLF001
                 self._wrapped_struct = cast("Object.Vector", copy(struct))
-            elif struct._type == ROTATOR_SCRIPT_STRUCT:
+            elif struct._type == ROTATOR_SCRIPT_STRUCT:  # noqa: SLF001
                 self._wrapped_struct = Rotator.to_vector(cast("Object.Rotator", struct))
             return
         self._wrapped_struct = cast("Object.Vector", unrealsdk.make_struct("Vector", X=x, Y=y, Z=z))
 
-    @property
-    def wrapped_struct(self) -> Object.Vector:
-        return self._wrapped_struct
-
-    @property
-    def x(self) -> float:
-        return self._wrapped_struct.X
-
-    @x.setter
-    def x(self, value: float):
-        self._wrapped_struct.X = value
-
-    @property
-    def y(self) -> float:
-        return self._wrapped_struct.Y
-
-    @y.setter
-    def y(self, value: float):
-        self._wrapped_struct.Y = value
-
-    @property
-    def z(self) -> float:
-        return self._wrapped_struct.Z
-
-    @z.setter
-    def z(self, value: float):
-        self._wrapped_struct.Z = value
-
     @staticmethod
     def to_rotator(vector: Object.Vector) -> Object.Rotator:
+        """Convert to a rotator."""
         x, y, z = vector.X, vector.Y, vector.Z
         pitch = math.atan2(z, math.sqrt(x * x + y * y)) * RADIANS_TO_URU
         yaw = math.atan2(y, x) * RADIANS_TO_URU
@@ -93,9 +107,11 @@ class Vector:
         )
 
     def length(self) -> float:
+        """Calculate the length."""
         return sqrt(self.x**2 + self.y**2 + self.z**2)
 
     def normalize(self) -> Self:
+        """Normalize the vector."""
         length = self.length()
         self.x /= length
         self.y /= length
@@ -103,25 +119,32 @@ class Vector:
         return self
 
     def distance(self, other: Vector) -> float:
+        """Calculate teh distance to another vector."""
         return sqrt((other.x - self.x) ** 2 + (other.y - self.y) ** 2 + (other.z - self.z) ** 2)
 
     def __add__(self, other: Vector) -> Vector:
+        """Add a vector."""
         return Vector(x=self.x + other.x, y=self.y + other.y, z=self.z + other.z)
 
     def __sub__(self, other: Vector) -> Vector:
+        """Add a subtract."""
         return Vector(x=self.x - other.x, y=self.y - other.y, z=self.z - other.z)
 
     def __mul__(self, other: float) -> Vector:
+        """Multiply by a float."""
         return Vector(x=self.x * other, y=self.y * other, z=self.z * other)
 
     def __truediv__(self, other: float) -> Vector:
+        """Divide by a float."""
         return Vector(x=self.x / other, y=self.y / other, z=self.z / other)
 
 
-class Rotator:
+class Rotator(StructWrapper["Object.Rotator"]):
     """Wrapper around Object.Rotator to provide the math functions."""
 
-    _wrapped_struct: Object.Rotator
+    pitch = StructField[int](ROTATOR_SCRIPT_STRUCT._find_prop("Pitch"))  # noqa: SLF001
+    yaw = StructField[int](ROTATOR_SCRIPT_STRUCT._find_prop("Yaw"))  # noqa: SLF001
+    roll = StructField[int](ROTATOR_SCRIPT_STRUCT._find_prop("Roll"))  # noqa: SLF001
 
     @overload
     def __init__(self, struct: Object.Rotator | Object.Vector | Vector | None = None) -> None: ...
@@ -143,45 +166,19 @@ class Rotator:
         if struct is not None:
             if isinstance(struct, Vector):
                 self._wrapped_struct = Vector.to_rotator(struct.wrapped_struct)
-            elif struct._type == ROTATOR_SCRIPT_STRUCT:
+            elif struct._type == ROTATOR_SCRIPT_STRUCT:  # noqa: SLF001
                 self._wrapped_struct = cast("Object.Rotator", copy(struct))
-            elif struct._type == VECTOR_SCRIPT_STRUCT:
+            elif struct._type == VECTOR_SCRIPT_STRUCT:  # noqa: SLF001
                 self._wrapped_struct = Vector.to_rotator(cast("Object.Vector", struct))
             return
         self._wrapped_struct = cast(
-            "Object.Rotator", unrealsdk.make_struct("Rotator", Pitch=pitch, Yaw=yaw, Roll=roll)
+            "Object.Rotator",
+            unrealsdk.make_struct("Rotator", Pitch=pitch, Yaw=yaw, Roll=roll),
         )
-
-    @property
-    def wrapped_struct(self) -> Object.Rotator:
-        return self._wrapped_struct
-
-    @property
-    def pitch(self) -> int:
-        return self._wrapped_struct.Pitch
-
-    @pitch.setter
-    def pitch(self, value: int):
-        self._wrapped_struct.Pitch = value
-
-    @property
-    def yaw(self) -> int:
-        return self._wrapped_struct.Yaw
-
-    @yaw.setter
-    def yaw(self, value: int):
-        self._wrapped_struct.Yaw = value
-
-    @property
-    def roll(self) -> int:
-        return self._wrapped_struct.Roll
-
-    @roll.setter
-    def roll(self, value: int):
-        self._wrapped_struct.Roll = value
 
     @staticmethod
     def to_vector(rotator: Object.Rotator) -> Object.Vector:
+        """Convert to a vector."""
         pitch, yaw = rotator.Pitch, rotator.Yaw
 
         yaw_conv = yaw * URU_TO_RADIANS

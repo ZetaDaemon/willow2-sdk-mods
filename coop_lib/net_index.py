@@ -1,3 +1,4 @@
+# ruff: noqa: SLF001
 """Register BL2 objects through the native SetNetIndex path on the game thread.
 
 Writing NetIndex and NetObjects directly skips occupied-count bookkeeping and

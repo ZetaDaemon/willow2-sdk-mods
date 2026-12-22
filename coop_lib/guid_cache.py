@@ -1,3 +1,4 @@
+# ruff: noqa: SLF001
 """Publish runtime package identities before BL2 creates the pending connection.
 
 BL2 collects loaded GuidCache objects during travel. A client without the
