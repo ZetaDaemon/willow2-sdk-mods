@@ -1,25 +1,10 @@
 [tool.ruff]
-line-length = 100
+line-length = 120
+extend-exclude = [".willow2-mod-manager", ".gamestubs", ".dependencies"]
 
 [tool.ruff.lint]
 select = ["ALL"]
-ignore = [
-    "FA102",
-    "EXE002",
-    "ANN401",
-    "FBT002",
-    "S311",
-    "D103",
-    "SLF001",
-    "D100",
-    "D104",
-    "FBT001",
-    "PLW0603",
-    "COM812",
-    "FBT003",
-    "PERF203",
-    "E731",
-]
+ignore = ["CPY001", "D100", "ANN401", "D104", "PLW0603"]
 
 fixable = ["ALL"]
 unfixable = []
@@ -27,5 +12,23 @@ unfixable = []
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
-skip-magic-trailing-comma = true
+skip-magic-trailing-comma = false
 line-ending = "auto"
+
+[tool.ty.environment]
+python-version = "3.14"
+python-platform = "win32"
+extra-paths = [
+    ".willow2-mod-manager/stubs",
+    ".willow2-mod-manager/src",
+    ".gamestubs",
+    ".dependencies",
+]
+
+[tool.ty.src]
+exclude = [".willow2-mod-manager", ".gamestubs", ".dependencies"]
+
+[tool.sdkmod_release_script.dependencies.command_extensions]
+repository = "apple1417/willow2-sdk-mods"
+path = "command_extensions"
+ref = "master"

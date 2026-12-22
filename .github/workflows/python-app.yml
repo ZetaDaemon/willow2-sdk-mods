@@ -1,58 +1,130 @@
-# This workflow will install Python dependencies, run tests and lint with a single version of Python
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
-
-name: New Release
+name: SDK Mod Nightlies
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
-
+  discover:
+    name: Discover mods
     runs-on: ubuntu-latest
+    outputs:
+      mods: ${{ steps.discover.outputs.mods }}
 
     steps:
-    - uses: actions/checkout@v4
-    - run: python ./prepare_releases.py
-    - uses: actions/upload-artifact@v4
-      with:
-        path: |
-          *.zip
-          *.sdkmod
-        name: releases
-          
-  release:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Discover mods
+        id: discover
+        run: python .github/scripts/nightly.py
+
+  mod:
+    name: ${{ matrix.mod }}
+    needs: discover
+    if: needs.discover.outputs.mods != '[]'
     runs-on: ubuntu-latest
 
-    needs:
-      - build
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: ${{ fromJSON(needs.discover.outputs.mods) }}
+
+    env:
+      MOD: ${{ matrix.mod }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install Ruff and ty
+        run: python -m pip install ruff ty
+
+      - name: Ruff lint
+        run: ruff check --output-format github "./$MOD"
+
+      - name: Ruff format
+        if: "!cancelled()"
+        run: ruff format --check "./$MOD"
+
+      - name: Set up ty dependencies
+        id: dependencies
+        if: "!cancelled()"
+        run: python .github/scripts/setup_dependencies.py
+
+      - name: ty
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
+        run: ty check --output-format github "./$MOD"
+
+      - name: Package mod
+        run: python .github/scripts/prepare_releases.py "./$MOD"
+
+      - name: Upload mod artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-${{ matrix.mod }}
+          path: |
+            ${{ matrix.mod }}.sdkmod
+            ${{ matrix.mod }}.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Update Nightly
+    needs: [discover, mod]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.discover.result == 'success' &&
+      needs.mod.result != 'skipped'
+    runs-on: ubuntu-latest
+    concurrency: publish-nightly
 
     permissions:
       contents: write
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - name: Download successful builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nightly-*
+          merge-multiple: true
+          path: dist
 
-    - name: Download releases
-      uses: actions/download-artifact@v4
-      with:
-        name: releases
+      - name: Update Nightly release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          assets=(dist/*.sdkmod dist/*.zip)
 
-    - name: Upload releases
-      uses: andelf/nightly-release@main
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: nightly
-        files: |
-          *.sdkmod
-          *.zip
-        name: Automated Releases
-        prerelease: false
-        body: >
-          This release is automatically built from the latest (passing) commits on master.
+          if (( ${#assets[@]} == 0 )); then
+            echo "No successful builds to publish."
+            exit 0
+          fi
+
+          head_sha=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit has superseded this build."
+            exit 0
+          fi
+
+          gh release upload nightly "${assets[@]}" --clobber
