@@ -10,26 +10,36 @@ STASH_FILE_NAME = "Stash.json"
 
 
 class ItemSaveData(TypedDict):
+    """Save representation of an Item."""
+
     code: str
     mark: int
     quantity: int
 
 
 class WeaponSaveData(ItemSaveData):
+    """Save representation of a Weapon."""
+
     quick_slot: int
 
 
 class InvItemSaveData(ItemSaveData):
+    """Save representation of a InventoryItem."""
+
     readied: bool
 
 
 class PlayerSaveItems(TypedDict):
+    """Player saved items."""
+
     weapons: dict[str, WeaponSaveData]
     items: dict[str, InvItemSaveData]
     bank: dict[str, ItemSaveData]
 
 
 class PlayerSaveData(PlayerSaveItems):
+    """Player save file."""
+
     backup: PlayerSaveItems
 
 
@@ -66,6 +76,7 @@ def _is_player_save_items(value: object) -> TypeGuard[PlayerSaveItems]:
 
 
 def is_player_save_data(value: object) -> TypeGuard[PlayerSaveData]:
+    """Validate the object is a PlayerSaveData."""
     return _is_player_save_items(value) and _is_player_save_items(value.get("backup"))
 
 
@@ -78,6 +89,7 @@ def _new_save_data() -> PlayerSaveData:
 
 
 def get_save_path(save_id: int) -> Path:
+    """Lookup the save file path by ID."""
     if save_id < 0:
         msg = "No character save ID assigned"
         raise ValueError(msg)
@@ -87,6 +99,7 @@ def get_save_path(save_id: int) -> Path:
 
 
 def load_player_save(save_id: int) -> PlayerSaveData:
+    """Load the save by ID."""
     path = get_save_path(save_id)
 
     try:
@@ -106,6 +119,7 @@ def load_player_save(save_id: int) -> PlayerSaveData:
 
 
 def save_player_save(save_id: int, data: PlayerSaveData) -> None:
+    """Save the save by ID."""
     path = get_save_path(save_id)
 
     with path.open("w", encoding="utf-8") as file:
@@ -113,11 +127,13 @@ def save_player_save(save_id: int, data: PlayerSaveData) -> None:
 
 
 def get_stash_path() -> Path:
+    """Lookup the shared stash file."""
     SAVES_DIR.mkdir(parents=True, exist_ok=True)
     return SAVES_DIR / f"{STASH_FILE_NAME}"
 
 
 def load_stash_save() -> PlayerSaveData:
+    """Load the shared stash."""
     path = get_stash_path()
 
     try:
@@ -137,6 +153,7 @@ def load_stash_save() -> PlayerSaveData:
 
 
 def save_stash_save(data: PlayerSaveData) -> None:
+    """Save the shared stash."""
     path = get_stash_path()
 
     with path.open("w", encoding="utf-8") as file:

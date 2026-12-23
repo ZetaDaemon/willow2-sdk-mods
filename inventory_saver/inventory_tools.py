@@ -23,10 +23,10 @@ from .settings import PROTECT_ITEMS
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from bl2.WillowGame import WillowInventoryManager as Bl2_WillowInventoryManager
     from common.Engine import WillowInventoryDefinition
     from common.WillowGame import (
         PlayerSaveGame,
-        WillowInventoryManager,
         WillowInventoryStorage,
         WillowItem,
         WillowItemTypes,
@@ -34,6 +34,9 @@ if TYPE_CHECKING:
         WillowWeapon,
         WillowWeaponTypes,
     )
+    from tps.WillowGame import WillowInventoryManager as Tps_WillowInventoryManager
+
+    type WillowInventoryManager = Bl2_WillowInventoryManager | Tps_WillowInventoryManager
 
     WeaponDefinitionData = WillowWeaponTypes.WeaponDefinitionData
     ItemDefinitionData = WillowItemTypes.ItemDefinitionData
@@ -64,9 +67,10 @@ def is_pending_warning() -> bool:  # noqa: D103
 
 
 def collect_weapon_codes(inv_manager: WillowInventoryManager) -> dict[str, WeaponSaveData]:
+    """Get all weapon codes."""
     weapons: dict[str, WeaponSaveData] = {}
     if inv_manager is None:
-        return weapons  # pyright: ignore[reportUnreachable]
+        return weapons
 
     *_, weapon_list = inv_manager.GetWeaponList([], True, True, EPlayerDroppability.EPD_CannotDropOrSell, True)  # noqa: FBT003
 
@@ -88,11 +92,16 @@ def collect_weapon_codes(inv_manager: WillowInventoryManager) -> dict[str, Weapo
 
 
 def collect_item_codes(pc: WillowPlayerController, inv_manager: WillowInventoryManager) -> dict[str, InvItemSaveData]:
+    """Get all item codes."""
     items: dict[str, InvItemSaveData] = {}
     if inv_manager is None:
-        return items  # pyright: ignore[reportUnreachable]
+        return items
 
-    *_, item_list = inv_manager.GetItemList([], EPlayerDroppability.EPD_CannotDropOrSell, True)
+    *_, item_list = inv_manager.GetItemList(
+        [],
+        EPlayerDroppability.EPD_CannotDropOrSell,
+        bIncludeBackpackTransitions=True,
+    )
     *_, item_list = pc.FixAllItemsList(item_list)
 
     for item in item_list:
@@ -112,6 +121,7 @@ def collect_item_codes(pc: WillowPlayerController, inv_manager: WillowInventoryM
 
 
 def collect_storage_codes(the_bank: WillowInventoryStorage) -> dict[str, ItemSaveData]:
+    """Get all weapon/item codes from a storage."""
     items: dict[str, ItemSaveData] = {}
 
     item_list = [data.Inventory for data in the_bank.TheChest if data.Inventory is not None]
@@ -132,6 +142,7 @@ def collect_storage_codes(the_bank: WillowInventoryStorage) -> dict[str, ItemSav
 
 
 def remove_backed_up_inv_codes(data: PlayerSaveData) -> None:
+    """Remove any backup codes from the save inventory."""
     for weapon_id in data["backup"]["weapons"]:
         if weapon_id in data["weapons"]:
             del data["weapons"][weapon_id]
@@ -142,6 +153,7 @@ def remove_backed_up_inv_codes(data: PlayerSaveData) -> None:
 
 
 def remove_backed_up_bank_codes(data: PlayerSaveData) -> None:
+    """Remove any backup codes from the save bank."""
     for item_id in data["backup"]["bank"]:
         if item_id in data["bank"]:
             del data["bank"][item_id]
@@ -187,6 +199,7 @@ def _restore_unmatched_backups[Record: ItemSaveData](
     pending: dict[str, Record],
     active: dict[str, Record],
     append_entry: Callable[[DefinitionData, Record], None],
+    *,
     protect: bool,
 ) -> None:
     global pending_missing_parts_warning
@@ -212,6 +225,11 @@ def _restore_unmatched_backups[Record: ItemSaveData](
 
 
 def restore_weapon_codes(save: PlayerSaveGame, save_data: PlayerSaveData) -> None:
+    """Restore weapons from the save.
+
+    Existing item parts are prioritised to allow save editing legitimate parts.
+    """
+
     def append_weapon(definition: DefinitionData, record: WeaponSaveData) -> None:
         save.WeaponData.append(
             cast(
@@ -252,7 +270,7 @@ def restore_weapon_codes(save: PlayerSaveGame, save_data: PlayerSaveData) -> Non
     if protect:
         pending = {**save_data["backup"]["weapons"], **pending}
 
-    _restore_unmatched_backups(pending, new_weapons, append_weapon, protect)
+    _restore_unmatched_backups(pending, new_weapons, append_weapon, protect=protect)
 
     if protect:
         new_backups["weapons"] |= pending
@@ -261,6 +279,11 @@ def restore_weapon_codes(save: PlayerSaveGame, save_data: PlayerSaveData) -> Non
 
 
 def restore_item_codes(save: PlayerSaveGame, save_data: PlayerSaveData) -> None:
+    """Restore items from the save.
+
+    Existing item parts are prioritised to allow save editing legitimate parts.
+    """
+
     def append_item(definition: DefinitionData, record: InvItemSaveData) -> None:
         save.ItemData.append(
             cast(
@@ -303,7 +326,7 @@ def restore_item_codes(save: PlayerSaveGame, save_data: PlayerSaveData) -> None:
     if protect:
         pending = {**save_data["backup"]["items"], **pending}
 
-    _restore_unmatched_backups(pending, new_items, append_item, protect)
+    _restore_unmatched_backups(pending, new_items, append_item, protect=protect)
 
     if protect:
         new_backups["items"] |= pending
@@ -311,23 +334,25 @@ def restore_item_codes(save: PlayerSaveGame, save_data: PlayerSaveData) -> None:
     save_data["items"] = new_items
 
 
-def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSaveData) -> None:
-    global pending_missing_parts_warning
+def _restore_storage_chest(
+    storage: WillowInventoryStorage,
+    save_data: PlayerSaveData,
+) -> tuple[set[str], dict[str, ItemSaveData], dict[str, ItemSaveData]]:
+    protect = PROTECT_ITEMS.value
+    pawn = cast("WillowInventoryManager", storage.Outer).Owner
+    live_ids: set[str] = set()
     active = save_data["bank"]
     pending = save_data["backup"]["bank"]
     new_bank: dict[str, ItemSaveData] = {}
     next_backup: dict[str, ItemSaveData] = {}
-    protect = PROTECT_ITEMS.value
-    pawn = storage.Outer.Owner
-    live_ids: set[str] = set()
 
     for entry in storage.TheChest:
         item = entry.Inventory
         if item is None:
             continue
 
-        is_weapon = item.Class._inherits(WILLOW_WEAPON_CLASS)
-        if not is_weapon and not item.Class._inherits(WILLOW_ITEM_CLASS):
+        is_weapon = item.Class._inherits(WILLOW_WEAPON_CLASS)  # noqa: SLF001
+        if not is_weapon and not item.Class._inherits(WILLOW_ITEM_CLASS):  # noqa: SLF001
             continue
 
         item = cast("WillowWeapon | WillowItem", item)
@@ -345,6 +370,24 @@ def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSave
         item.Quantity = quantity
         item.SetMark(mark)
         new_bank[item_id] = record
+
+    return live_ids, new_bank, next_backup
+
+
+def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSaveData) -> None:
+    """Restore bank items from the save.
+
+    This is used for both the per save bank and the global stash.
+    Existing item parts are prioritised to allow save editing legitimate parts.
+    """
+    global pending_missing_parts_warning
+    active = save_data["bank"]
+    pending = save_data["backup"]["bank"]
+    protect = PROTECT_ITEMS.value
+    pawn = cast("WillowInventoryManager", storage.Outer).Owner
+
+    # _restore_storage_chest
+    live_ids, new_bank, next_backup = _restore_storage_chest(storage, save_data)
 
     unmatched = {**pending, **active} if protect else active
     for item_id, record in unmatched.items():
@@ -369,15 +412,19 @@ def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSave
             continue
 
         definition.UniqueId = int(item_id)
-        if definition._type.Name == "WeaponDefinitionData":
-            recovered = WILLOW_WEAPON_CLASS.ClassDefaultObject.CreateWeaponFromDef(definition, pawn, False)
+        if definition._type.Name == "WeaponDefinitionData":  # noqa: SLF001
+            recovered = WILLOW_WEAPON_CLASS.ClassDefaultObject.CreateWeaponFromDef(
+                definition,
+                pawn,
+                bForceSelectNameParts=False,
+            )
             put = storage.PutWeapon
         else:
             recovered = WILLOW_ITEM_CLASS.ClassDefaultObject.CreateItemFromDef(
                 definition,
                 pawn,
                 record["quantity"],
-                False,
+                bForceSelectNameParts=False,
             )
             put = storage.PutItem
 
@@ -386,7 +433,7 @@ def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSave
             continue
 
         recovered.SetMark(record["mark"])
-        if not put(recovered, False):
+        if not put(recovered, bOwned=False):
             recovered.Destroy()
             retry[item_id] = record
             continue

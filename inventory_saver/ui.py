@@ -6,15 +6,16 @@ from .saves import load_player_save, save_player_save
 RETURN_BUTTON = OptionBoxButton("Quit", "Return to the main menu.")
 CONTINUE_BUTTON = OptionBoxButton("Continue", "Continue playing.")
 CONTINUE_PURGE_BUTTON = OptionBoxButton(
-    "Continue and Purge", "Continue playing and purge any broken item backups.",
+    "Continue and Purge",
+    "Continue playing and purge any broken item backups.",
 )
 
 
-def on_select(option: OptionBox, button: OptionBoxButton) -> None:
+def _on_select(option: OptionBox, button: OptionBoxButton) -> None:
     option.hide()
     pc = get_pc()
     if button == RETURN_BUTTON:
-        pc.ReturnToTitleScreen(False)
+        pc.ReturnToTitleScreen(False)  # noqa: FBT003
         return
     if button == CONTINUE_BUTTON:
         return
@@ -29,5 +30,5 @@ LOAD_WARNING_BOX = OptionBox(
     message="Some items were unable to load.",
     prevent_cancelling=True,
     buttons=[RETURN_BUTTON, CONTINUE_BUTTON, CONTINUE_PURGE_BUTTON],
-    on_select=on_select,
+    on_select=_on_select,
 )

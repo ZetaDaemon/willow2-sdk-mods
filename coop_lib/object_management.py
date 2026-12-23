@@ -20,8 +20,8 @@ from .package_reader import (
 )
 
 if TYPE_CHECKING:
-    from bl2.Core import Object
-    from bl2.WillowGame import (
+    from common.Core import Object
+    from common.WillowGame import (
         AssetLibraryManager,
         DownloadableAssetLibraryDefinition,
         DownloadableItemSetDefinition,
@@ -232,8 +232,7 @@ def add_pending_net_object(obj: UObject) -> None:
 
 
 def _get_asset_manager() -> AssetLibraryManager:
-    glbls = WILLOW_GLOBALS_DEFAULT.GetWillowGlobals()
-    return glbls.AssLibMan
+    return WILLOW_GLOBALS_DEFAULT.GetWillowGlobals().AssLibMan  # ty: ignore[invalid-explicit-return]
 
 
 def _get_dlc_manager() -> WillowDownloadableContentManager:
@@ -433,7 +432,7 @@ def _lookup_sublibrary(
         sublibrary.CachedPackageName = package.Name
         idx = len(library.Sublibraries)
         library.Sublibraries.append(sublibrary._path_name())
-        library.SublibraryLinks.extend([None] * max(0, idx + 1 - len(library.SublibraryLinks)))  # ty: ignore[invalid-argument-type]
+        library.SublibraryLinks.extend([None] * max(0, idx + 1 - len(library.SublibraryLinks)))
         library.SublibraryLinks[idx] = sublibrary
 
     cached_sublibraries[package] = sublibrary
@@ -582,7 +581,7 @@ def build_asset_library() -> None:
             sku_id = existing_sku if existing_sku is not None else MAINGAME_SKU_ID
             runtime_set = _get_runtime_library_set(manager, sku_id)
             if runtime_set is not None:
-                _update_libraries(runtime_set.Libraries, package, objects)
+                _update_libraries(runtime_set.Libraries, package, objects)  # ty: ignore[invalid-argument-type]
             continue
 
         mod_dlc = _MOD_DLCS.get(mod_name)
@@ -595,7 +594,7 @@ def build_asset_library() -> None:
             _MOD_DLCS[mod_name] = mod_dlc
             used_skus.add(mod_dlc.sku_id)
 
-        _update_libraries(mod_dlc.library.Libraries, package, objects, mod_dlc.item_set)
+        _update_libraries(mod_dlc.library.Libraries, package, objects, mod_dlc.item_set)  # ty: ignore[invalid-argument-type]
 
         runtime_set = _get_runtime_library_set(manager, mod_dlc.sku_id)
         if runtime_set is None:

@@ -1,3 +1,4 @@
+# ruff: noqa: SLF001
 """Import Sanity Saver inventory records at character load or bank open."""
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ LegacyRecord = dict[str, Any]
 
 @cache
 def find_sanity_saver_saves() -> Path | None:
+    """Try find the sanity saver saves folder."""
     roots = [MODS_DIR, MODS_DIR.parent / "Mods", *(Path(p) for p in sys.path if p)]
     candidates: set[Path] = set()
 
@@ -70,7 +72,7 @@ def _json_bytes(data: object) -> bytes:
     return (json.dumps(data, indent=2) + "\n").encode("utf-8")
 
 
-def _read_legacy(saves_dir: Path, stem: str) -> tuple[Path, bytes, dict[str, LegacyRecord]] | None:
+def _read_legacy(saves_dir: Path, stem: str) -> tuple[Path, bytes, dict[str, LegacyRecord]] | None:  # noqa: C901
     candidates: list[tuple[int, Path]] = []
     for extension in (".json.gz", ".json"):
         path = saves_dir / f"{stem}{extension}"
@@ -91,7 +93,7 @@ def _read_legacy(saves_dir: Path, stem: str) -> tuple[Path, bytes, dict[str, Leg
         raise ValueError(msg)  # noqa: TRY004
 
     version = document.get("save_version", 1)
-    if version == 2 and isinstance(document.get("items"), dict):
+    if version == 2 and isinstance(document.get("items"), dict):  # noqa: PLR2004
         records = {item_id: record for item_id, record in document["items"].items() if isinstance(record, dict)}
     elif version == 1 and all(isinstance(document.get(section), dict) for section in ("replacements", "new_items")):
         records = {}
@@ -113,7 +115,7 @@ def _read_legacy(saves_dir: Path, stem: str) -> tuple[Path, bytes, dict[str, Leg
     return path, original, records
 
 
-def _convert_code(definition: Any, record: LegacyRecord, *, is_weapon: bool) -> str | None:
+def _convert_code(definition: Any, record: LegacyRecord, *, is_weapon: bool) -> str | None:  # noqa: C901
     fields = WEAPON_CODE_FIELDS if is_weapon else ITEM_CODE_FIELDS
     inventory_class = WILLOW_WEAPON_CLASS if is_weapon else WILLOW_ITEM_CLASS
     overrides: dict[str, str | int | None] = {}
@@ -153,7 +155,7 @@ def _convert_code(definition: Any, record: LegacyRecord, *, is_weapon: bool) -> 
     return encode_modded_code(base, overrides, fields, ZDICT_BYTES)
 
 
-def _commit_import(
+def _commit_import(  # noqa: PLR0913, PLR0917
     destination: Path,
     save_data: PlayerSaveData,
     updated: PlayerSaveData,
@@ -182,7 +184,7 @@ def _commit_import(
     return len(imported)
 
 
-def import_inventory(
+def import_inventory(  # noqa: C901, PLR0912
     save: PlayerSaveGame,
     save_data: PlayerSaveData,
     sanity_saver_saves: Path,
@@ -312,7 +314,7 @@ def _import_storage(
         if record is None or item_id in imported:
             continue
 
-        code = _try_convert(item.DefinitionData, record, item_id, is_weapon=is_weapon)
+        code = _try_convert(item.DefinitionData, record, item_id, is_weapon=is_weapon)  # ty: ignore[invalid-attribute-access]
         if code is None:
             continue
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import unrealsdk
 from mods_base import Library, build_mod, hook
@@ -20,8 +20,8 @@ from .object_management import (
 )
 
 if TYPE_CHECKING:
-    from bl2.Engine import WillowInventory, WorldInfo
-    from bl2.WillowGame import WillowPlayerController
+    from common.Engine import WillowInventory, WorldInfo
+    from common.WillowGame import WillowItem, WillowPlayerController, WillowWeapon
 
     ENetMode = WorldInfo.ENetMode
 else:
@@ -84,7 +84,7 @@ def is_dlc_requirement_met(
     *_: Any,
 ) -> tuple[type[Block], bool] | None:
     """Force dlc check true for mod dlcs."""
-    balance = obj.DefinitionData.BalanceDefinition
+    balance = cast("WillowWeapon|WillowItem", obj).DefinitionData.BalanceDefinition
     if balance is None:
         return None
 

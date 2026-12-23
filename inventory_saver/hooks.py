@@ -177,7 +177,7 @@ def close_storage(obj: WillowInventoryStorage, _args: WrappedStruct, _ret: Any, 
     if outer is None or not outer.Class._inherits(WILLOW_INVENTORY_MANGER_CLASS):  # noqa: SLF001
         return
 
-    owner = cast("WillowPlayerController | None", outer.GetOwningPlayerController())
+    owner = outer.GetOwningPlayerController()
     if owner is None or not owner.IsLocalPlayerController():
         return
 
@@ -198,7 +198,7 @@ def close_storage(obj: WillowInventoryStorage, _args: WrappedStruct, _ret: Any, 
 
 
 @hook("WillowGame.WillowInventoryStorage:Open", Type.POST)
-def open_storage(
+def open_storage(  # noqa: C901
     obj: WillowInventoryStorage,
     _args: WrappedStruct,
     ret: WillowInventoryStorage.Open.ret,
@@ -213,7 +213,7 @@ def open_storage(
     if outer is None or not outer.Class._inherits(WILLOW_INVENTORY_MANGER_CLASS):  # noqa: SLF001
         return
 
-    owner = cast("WillowPlayerController | None", outer.GetOwningPlayerController())
+    owner = outer.GetOwningPlayerController()
     if owner is None or not owner.IsLocalPlayerController():
         return
 

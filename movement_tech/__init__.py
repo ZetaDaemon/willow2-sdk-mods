@@ -13,7 +13,6 @@ from mods_base import (
     SliderOption,
     build_mod,
     get_pc,
-    hook,
     keybind,
     open_in_mod_dir,
 )
@@ -35,6 +34,8 @@ if TYPE_CHECKING:
     )
 
     from shared import uemath
+    from shared.typed_hook import hook
+    from shared.typing_utils import non_null
     from shared.ucaching import ObjReferenceByName
 
     EPhysics = Actor.EPhysics
@@ -44,6 +45,8 @@ if TYPE_CHECKING:
 
 else:
     from . import uemath
+    from .typed_hook import hook
+    from .typing_utils import non_null
     from .ucaching import ObjReferenceByName
 
     EPhysics = unrealsdk.find_enum("EPhysics")
@@ -226,9 +229,9 @@ def can_jump(pawn: WillowPlayerPawn, *_: Any) -> tuple[type[Block], bool] | None
         # Only need to override the can jump logic if in the air for a double jump.
         return None
     # Now check all the other normal jump restrictions
-    if pawn.PlayerReplicationInfo.bGFxMenuOpen == 1:
+    if cast("WillowPlayerReplicationInfo", pawn.PlayerReplicationInfo).bGFxMenuOpen == 1:
         return None
-    if pawn.Controller.bStopgapBlockForDeferredMovies:
+    if cast("WillowPlayerController", pawn.Controller).bStopgapBlockForDeferredMovies:
         return None
     # Don't need the normal jump physics check as we know we're falling from earlier.
     if (pawn.bJumpCapable and pawn.CanStuckJump()) or (not pawn.bIsCrouched and not pawn.bWantsToCrouch):
@@ -247,10 +250,12 @@ def play_landed(pawn: WillowPlayerPawn, *_: Any) -> None:
 @host.message
 def request_slam() -> None:
     """Start a slam."""
-    pawn = cast(
-        "WillowPlayerController",
-        cast("WillowPlayerReplicationInfo", request_slam.sender).Owner,
-    ).Pawn
+    pawn = non_null(
+        cast(
+            "WillowPlayerController",
+            cast("WillowPlayerReplicationInfo", request_slam.sender).Owner,
+        ).Pawn,
+    )
     if pawn.Physics != EPhysics.PHYS_Falling:
         return
     pawn.Velocity.Z += SLAM_Z_VELOCITY.scaled_value
@@ -273,16 +278,17 @@ def try_grapple() -> None:
         return
     if info.grapple_projectile is not None and info.grapple_projectile() is not None:
         return
-    pawn = pc.Pawn
-    pawn.SMComponent.PlayLocal(SPECIAL_MOVE(), 1)
+    pawn = non_null(pc.MyWillowPawn)
+    sm_component = non_null(pawn.SMComponent)
+    sm_component.PlayLocal(SPECIAL_MOVE(), 1)
     pc.PerformSharedWeaponActions(
-        pawn.SMComponent.PlayLocal(SPECIAL_MOVE_1ST(), 1),
+        sm_component.PlayLocal(SPECIAL_MOVE_1ST(), 1),
         "GrenadeThrowComplete",
     )
     pc.bThrowingGrenade = True
 
 
-@hook("WillowGame.WillowPlayerController:Behavior_SpawnCurrentProjectile", Type.POST)  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowPlayerController:Behavior_SpawnCurrentProjectile", Type.POST)
 def spawn_projectile(
     pc: WillowPlayerController,
     args: WillowPlayerController.Behavior_SpawnCurrentProjectile.args,
@@ -296,7 +302,7 @@ def spawn_projectile(
         return
     info = _lookup_player_info(pc)
 
-    pawn = pc.Pawn
+    pawn = non_null(pc.MyWillowPawn)
     projectile = ret
     forward = uemath.Rotator.to_vector(pc.Rotation) * 50
     projectile.MaxSpeed = GRAPPLE_PROJECTILE_SPEED.scaled_value
@@ -304,9 +310,10 @@ def spawn_projectile(
     info.grapple_projectile = WeakPointer(projectile)
 
     fire_beam = FIRE_BEAM()
+    cylinder_comp = non_null(pawn.CylinderComponent)
     fire_beam.SourceOffset = uemath.Vector(
-        x=pawn.CylinderComponent.CollisionRadius * -0.8,
-        y=pawn.CylinderComponent.CollisionRadius * -0.5,
+        x=cylinder_comp.CollisionRadius * -0.8,
+        y=cylinder_comp.CollisionRadius * -0.5,
     )
     fire_beam.ApplyBehaviorToContext(
         pawn,
@@ -319,7 +326,7 @@ def spawn_projectile(
     info.grapple_duration_remaining = GRAPPLE_DURATION.value
 
 
-@hook("WillowGame.WillowPlayerController:PlayerTick")  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowPlayerController:PlayerTick")
 def player_tick(
     pc: WillowPlayerController,
     args: WillowPlayerController.PlayerTick.args,
@@ -329,14 +336,16 @@ def player_tick(
 
     Yes ew player tick, I really should figure out a better method.
     """
-    pawn = pc.Pawn
+    pawn = non_null(pc.MyWillowPawn)
     info = _lookup_player_info(pc)
     if info.grapple_projectile is None or (projectile := info.grapple_projectile()) is None:
         return
+
     info.grapple_duration_remaining -= args.DeltaTime
     target_location = uemath.Vector(projectile.Location)
-    location = uemath.Vector(pc.Pawn.Location)
+    location = uemath.Vector(pawn.Location)
     distance = abs(target_location.distance(location))
+
     if (
         info.grapple_duration_remaining <= 0
         or distance > GRAPPLE_MAX_DISTANCE.scaled_value
@@ -344,20 +353,25 @@ def player_tick(
     ):
         pawn.CustomGravityScaling = 1
         info.grapple_projectile = None
-        projectile_manager = pc.Pawn.GetLightProjMgrFor(None)
-        projectile_manager.DeleteBeamsFor(projectile)
+        if (projectile_manager := pawn.GetLightProjMgrFor(None)) is not None:
+            projectile_manager.DeleteBeamsFor(projectile)
+
         projectile.Detonate()
         pawn.Velocity = uemath.Vector(pawn.Velocity) / 5.0
         return
+
     if projectile.MaxSpeed > 0:
         return
+
     target_location = uemath.Vector(projectile.Location)
-    location = uemath.Vector(pc.Pawn.Location)
+    location = uemath.Vector(pawn.Location)
     direction = (target_location - location).normalize()
     pawn.CustomGravityScaling = 0
+
     if pawn.Physics == EPhysics.PHYS_Walking:
         pawn.Velocity.Z = pawn.JumpZ
         pawn.Physics = EPhysics.PHYS_Falling
+
     pawn.Velocity = uemath.Vector(pawn.Velocity) + direction * GRAPPLE_PULL_STRENGTH.scaled_value
     return
 

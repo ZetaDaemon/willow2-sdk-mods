@@ -1,3 +1,4 @@
+# ruff: noqa: SLF001
 from __future__ import annotations
 
 import base64
@@ -184,6 +185,7 @@ def encode_modded_code(
 
 
 def pack_serial(serial: InventorySerialNumber) -> str:
+    """Pack a serial into a string."""
     buffer = bytearray(serial.Buffer)
 
     # PackSerialNumber returns an unscrambled buffer. A zero seed keeps it that way.
@@ -279,6 +281,7 @@ def portable_save_definition(definition: DefinitionData, code: str) -> Definitio
 
 
 def get_item_code(item: WillowInventory) -> str | None:
+    """Get the modded item code for an item."""
     if not (item.Class._inherits(WILLOW_WEAPON_CLASS) or item.Class._inherits(WILLOW_ITEM_CLASS)):
         return None
     item = cast("WillowWeapon | WillowItem", item)
@@ -294,13 +297,13 @@ def get_item_code(item: WillowInventory) -> str | None:
     fields = WEAPON_CODE_FIELDS if is_weapon else ITEM_CODE_FIELDS
 
     portable, registered_overrides = _portable_serial_input(def_data, fields)
-    serial, _ = item.PackSerialNumber(portable)  # pyright: ignore[reportArgumentType]
+    serial, _ = item.PackSerialNumber(portable)  # ty: ignore[invalid-argument-type]
     base_code = pack_serial(serial)
     buffer = validate_serial(base64.b64decode(base_code, validate=True))
     success, unpacked = _unpack_serial(buffer, item.Class)
 
     if not success and not (
-        _serial_has_no_primary_definition(buffer, is_weapon) and getattr(unpacked, primary_field) is None
+        _serial_has_no_primary_definition(buffer, is_weapon=is_weapon) and getattr(unpacked, primary_field) is None
     ):
         msg = "The game could not unpack the inventory serial for comparison"
         raise ItemCodeDecodeError(msg)
@@ -329,6 +332,7 @@ def _split_modded_code(code: str) -> tuple[bytes, bytes]:
 
 
 def validate_serial(base: bytes) -> bytearray:
+    """Validate a serial and split into elements."""
     if not SERIAL_MIN_LENGTH <= len(base) <= SERIAL_BUFFER_LENGTH:
         msg = "Invalid inventory serial length"
         raise ItemCodeDecodeError(msg)
@@ -351,7 +355,7 @@ def validate_serial(base: bytes) -> bytearray:
     return buffer
 
 
-def _decode_overrides(replacements: bytes, fields: tuple[str, ...]) -> dict[str, str | int | None]:
+def _decode_overrides(replacements: bytes, fields: tuple[str, ...]) -> dict[str, str | int | None]:  # noqa: C901, PLR0912
     if not replacements or replacements[REPLACEMENT_VERSION_OFFSET] != REPLACEMENT_FORMAT_VERSION:
         msg = "Unsupported replacement payload version"
         raise ItemCodeDecodeError(msg)
@@ -414,7 +418,7 @@ def _decode_overrides(replacements: bytes, fields: tuple[str, ...]) -> dict[str,
     return overrides
 
 
-def _serial_has_no_primary_definition(buffer: bytearray, is_weapon: bool) -> bool:
+def _serial_has_no_primary_definition(buffer: bytearray, *, is_weapon: bool) -> bool:
     offset = PRIMARY_DEFINITION_OFFSET
     if is_weapon:
         mask = WEAPON_DEFINITION_HIGH_BITS_MASK
@@ -449,6 +453,7 @@ def _apply_overrides(
 
 
 def decode_modded_item_code(code: str, inventory_class: UClass | None = None) -> tuple[DefinitionData, dict[str, str]]:
+    """Decode a modded item code into definition data and the overrides."""
     base, replacements = _split_modded_code(code)
     buffer = validate_serial(base)
 
@@ -468,7 +473,7 @@ def decode_modded_item_code(code: str, inventory_class: UClass | None = None) ->
 
     primary_field = fields[0]
     if not success and not (
-        _serial_has_no_primary_definition(buffer, is_weapon)
+        _serial_has_no_primary_definition(buffer, is_weapon=is_weapon)
         and getattr(definition, primary_field) is None
         and isinstance(overrides.get(primary_field), str)
     ):
@@ -484,6 +489,7 @@ def apply_modded_item_code(
     *,
     warn_missing: bool = True,
 ) -> tuple[DefinitionData, dict[str, str]]:
+    """Apply a modded item code to definition data."""
     base, replacements = _split_modded_code(code)
     buffer = validate_serial(base)
 
