@@ -1,4 +1,4 @@
-# ruff: noqa: INP001  # Standalone workflow script.
+# Standalone workflow script.
 import tomllib
 from io import BytesIO
 from pathlib import Path
@@ -9,7 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 GAMESTUBS = REPO_ROOT / ".gamestubs"
 DEPENDENCIES = REPO_ROOT / ".dependencies"
 
-gamestubs_url = "https://raw.githubusercontent.com/Justin99x/bl-py-stubs/HEAD/gamestubs.zip"
+gamestubs_url = "https://raw.githubusercontent.com/ZetaDaemon/bl-py-stubs/main/gamestubs.zip"
 
 if not GAMESTUBS.exists():
     with urlopen(gamestubs_url, timeout=30) as response, ZipFile(BytesIO(response.read())) as archive:
