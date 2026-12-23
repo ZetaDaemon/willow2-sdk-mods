@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 # Thanks to juso's uemath lib for the numbers and maths on this.
 # https://github.com/juso40/bl2sdk-mods/blob/main/uemath/umath.py
 # I reimplemented stuff to work only with the structs, rather than the old tuples.

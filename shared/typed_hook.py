@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 # Shared type hook module to allow using gamestubs for the hook callback parameters.
 from typing import TYPE_CHECKING
 

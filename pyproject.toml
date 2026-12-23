@@ -4,7 +4,7 @@ extend-exclude = [".willow2-mod-manager", ".gamestubs", ".dependencies"]
 
 [tool.ruff.lint]
 select = ["ALL"]
-ignore = ["CPY001", "D100", "ANN401", "D104", "PLW0603"]
+ignore = ["CPY001", "D100", "ANN401", "D104", "PLW0603", "INP001"]
 
 fixable = ["ALL"]
 unfixable = []

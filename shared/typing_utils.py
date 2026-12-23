@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 from typing import TYPE_CHECKING
 
 
