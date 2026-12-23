@@ -1,38 +1,37 @@
 """Rendering renderer parameter handling."""
 
-import typing
 
 from . import base
 
-__all__ = ['RENDERERS', 'verify_renderer', 'Renderer']
+__all__ = ["RENDERERS", "Renderer", "verify_renderer"]
 
-RENDERERS = {'cairo',  # $ dot -T:
-             'dot',
-             'fig',
-             'gd',
-             'gdiplus',
-             'map',
-             'pic',
-             'pov',
-             'ps',
-             'svg',
-             'tk',
-             'vml',
-             'vrml',
-             'xdot'}
+RENDERERS = {"cairo",  # $ dot -T:
+             "dot",
+             "fig",
+             "gd",
+             "gdiplus",
+             "map",
+             "pic",
+             "pov",
+             "ps",
+             "svg",
+             "tk",
+             "vml",
+             "vrml",
+             "xdot"}
 
 
 REQUIRED = False
 
 
-def verify_renderer(renderer: typing.Optional[str], *,
+def verify_renderer(renderer: str | None, *,
                     required: bool = REQUIRED) -> None:
     if renderer is None:
         if required:
-            raise ValueError('missing renderer')
+            raise ValueError("missing renderer")
     elif renderer.lower() not in RENDERERS:
-        raise ValueError(f'unknown renderer: {renderer!r}'
-                         f' (must be None or one of {sorted(RENDERERS)})')
+        raise ValueError(f"unknown renderer: {renderer!r}"
+                         f" (must be None or one of {sorted(RENDERERS)})")
 
 
 class Renderer(base.ParameterBase):
@@ -42,28 +41,29 @@ class Renderer(base.ParameterBase):
 
     _verify_renderer = staticmethod(verify_renderer)
 
-    def __init__(self, *, renderer: typing.Optional[str] = None, **kwargs) -> None:
+    def __init__(self, *, renderer: str | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
 
         self.renderer = renderer
 
     def _copy_kwargs(self, **kwargs):
         """Return the kwargs to create a copy of the instance."""
-        renderer = self._getattr_from_dict('_renderer')
+        renderer = self._getattr_from_dict("_renderer")
         if renderer is not None:
-            kwargs['renderer'] = renderer
+            kwargs["renderer"] = renderer
         return super()._copy_kwargs(**kwargs)
 
     @property
-    def renderer(self) -> typing.Optional[str]:
+    def renderer(self) -> str | None:
         """The output renderer used for rendering
-            (``'cairo'``, ``'gd'``, ...)."""
+        (``'cairo'``, ``'gd'``, ...).
+        """
         return self._renderer
 
     @renderer.setter
-    def renderer(self, renderer: typing.Optional[str]) -> None:
+    def renderer(self, renderer: str | None) -> None:
         if renderer is None:
-            self.__dict__.pop('_renderer', None)
+            self.__dict__.pop("_renderer", None)
         else:
             renderer = renderer.lower()
             self._verify_renderer(renderer)

@@ -28,19 +28,14 @@ Example:
 
     >>> dot.render('doctest-output/m00se.gv').replace('\\', '/')
     'doctest-output/m00se.gv.pdf'
+
 """
 
-import typing
 
+from . import _tools, dot, jupyter_integration, piping, rendering, unflattening
 from .encoding import DEFAULT_ENCODING
-from . import _tools
-from . import dot
-from . import jupyter_integration
-from . import piping
-from . import rendering
-from . import unflattening
 
-__all__ = ['Graph', 'Digraph']
+__all__ = ["Digraph", "Graph"]
 
 
 class BaseGraph(dot.Dot,
@@ -50,19 +45,19 @@ class BaseGraph(dot.Dot,
     """Dot language creation and source code rendering."""
 
     @_tools.deprecate_positional_args(supported_number=2)
-    def __init__(self, name: typing.Optional[str] = None,
-                 comment: typing.Optional[str] = None,
+    def __init__(self, name: str | None = None,
+                 comment: str | None = None,
                  filename=None, directory=None,
-                 format: typing.Optional[str] = None,
-                 engine: typing.Optional[str] = None,
-                 encoding: typing.Optional[str] = DEFAULT_ENCODING,
+                 format: str | None = None,
+                 engine: str | None = None,
+                 encoding: str | None = DEFAULT_ENCODING,
                  graph_attr=None, node_attr=None, edge_attr=None,
                  body=None,
                  strict: bool = False, *,
-                 renderer: typing.Optional[str] = None,
-                 formatter: typing.Optional[str] = None) -> None:
+                 renderer: str | None = None,
+                 formatter: str | None = None) -> None:
         if filename is None and name is not None:
-            filename = f'{name}.{self._default_extension}'
+            filename = f"{name}.{self._default_extension}"
 
         super().__init__(name=name, comment=comment,
                          graph_attr=graph_attr,
@@ -76,7 +71,7 @@ class BaseGraph(dot.Dot,
     @property
     def source(self) -> str:
         """The generated DOT source code as string."""
-        return ''.join(self)
+        return "".join(self)
 
 
 class Graph(dot.GraphSyntax, BaseGraph):
@@ -103,6 +98,7 @@ class Graph(dot.GraphSyntax, BaseGraph):
     Note:
         All parameters are `optional` and can be changed under their
         corresponding attribute name after instance creation.
+
     """
 
     @property
@@ -115,7 +111,7 @@ class Digraph(dot.DigraphSyntax, BaseGraph):
     """Directed graph source code in the DOT language."""
 
     if Graph.__doc__ is not None:
-        __doc__ += Graph.__doc__.partition('.')[2]
+        __doc__ += Graph.__doc__.partition(".")[2]
 
     @property
     def directed(self) -> bool:

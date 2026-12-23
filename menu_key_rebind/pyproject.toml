@@ -1,0 +1,14 @@
+[project]
+name = "menu_key_rebind"
+version = "1"
+authors = [{ name = "ZetaDaemon" }]
+description = "Gives keybinds for the menu inputs."
+
+[project.urls]
+
+[tool.sdkmod]
+name = "Menu Key Rebinder"
+license = { name = "GPL3", url = "https://choosealicense.com/licenses/gpl-3.0/" }
+
+[tool.sdkmod_release_script]
+files = ["*.md", "*.py"]

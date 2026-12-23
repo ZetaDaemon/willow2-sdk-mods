@@ -1,14 +1,11 @@
 """Pipe source through the Graphviz *unflatten* preprocessor."""
 
-import typing
 
 import graphviz
-from . import _tools
-from . import base
-from . import backend
-from . import encoding
 
-__all__ = ['Unflatten']
+from . import _tools, backend, base, encoding
+
+__all__ = ["Unflatten"]
 
 
 class Unflatten(encoding.Encoding, base.Base, backend.Unflatten):
@@ -16,9 +13,9 @@ class Unflatten(encoding.Encoding, base.Base, backend.Unflatten):
 
     @_tools.deprecate_positional_args(supported_number=1)
     def unflatten(self,
-                  stagger: typing.Optional[int] = None,
+                  stagger: int | None = None,
                   fanout: bool = False,
-                  chain: typing.Optional[int] = None) -> 'graphviz.Source':
+                  chain: int | None = None) -> "graphviz.Source":
         """Return a new :class:`.Source` instance with the source
             piped through the Graphviz *unflatten* preprocessor.
 
@@ -41,9 +38,10 @@ class Unflatten(encoding.Encoding, base.Base, backend.Unflatten):
             graphviz.CalledProcessError: If the returncode (exit status)
                 of the unflattening 'unflatten' subprocess is non-zero.
 
-        See also:
+        See Also:
             Upstream documentation:
             https://www.graphviz.org/pdf/unflatten.1.pdf
+
         """
         from . import sources
 
@@ -53,11 +51,11 @@ class Unflatten(encoding.Encoding, base.Base, backend.Unflatten):
 
         kwargs = self._copy_kwargs()
         return sources.Source(out,
-                              filename=kwargs.get('filename'),
-                              directory=kwargs.get('directory'),
-                              format=kwargs.get('format'),
-                              engine=kwargs.get('engine'),
-                              encoding=kwargs.get('encoding'),
-                              renderer=kwargs.get('renderer'),
-                              formatter=kwargs.get('formatter'),
+                              filename=kwargs.get("filename"),
+                              directory=kwargs.get("directory"),
+                              format=kwargs.get("format"),
+                              engine=kwargs.get("engine"),
+                              encoding=kwargs.get("encoding"),
+                              renderer=kwargs.get("renderer"),
+                              formatter=kwargs.get("formatter"),
                               loaded_from_path=None)

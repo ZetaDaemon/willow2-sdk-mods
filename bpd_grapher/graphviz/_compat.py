@@ -7,7 +7,7 @@ if sys.version_info < (3, 9):  # pragma: no cover
     # pytype not supported
     import unittest.mock
 
-    Literal = unittest.mock.MagicMock(name='Literal')
+    Literal = unittest.mock.MagicMock(name="Literal")
 else:  # pragma: no cover
     from typing import Literal
 
@@ -16,13 +16,13 @@ else:  # pragma: no cover
 
 def get_startupinfo() -> None:
     """Return None for startupinfo argument of ``subprocess.Popen``."""
-    return None
+    return
 
 
-assert get_startupinfo() is None, 'get_startupinfo() defaults to a no-op'
+assert get_startupinfo() is None, "get_startupinfo() defaults to a no-op"
 
 
-if platform.system() == 'Windows':  # pragma: no cover
+if platform.system() == "Windows":  # pragma: no cover
     import subprocess
 
     def get_startupinfo() -> subprocess.STARTUPINFO:  # pytype: disable=module-attr

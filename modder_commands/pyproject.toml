@@ -1,15 +1,11 @@
 [project]
 name = "modder_commands"
-version = "1"
+version = "2"
 authors = [{ name = "ZetaDaemon" }]
-description = """\
-Adds a command to drop items in game.
-The command is `drop_loot {obj} {quantity}`, the obj must be an InventoryBalanceDefinition \
-or ItemPoolDefinition, quantity must be an int, defaults to 1."""
+description = "Adds useful commands for mod devs."
 
 [tool.sdkmod]
 name = "Modder Commands"
-version = "1"
 license = { name = "GPL3", url = "https://choosealicense.com/licenses/gpl-3.0/" }
 download = "https://github.com/ZetaDaemon/willow2-sdk-mods/releases/download/nightly/modder_commands.sdkmod"
 

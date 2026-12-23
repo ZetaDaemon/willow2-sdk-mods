@@ -9,7 +9,7 @@ import typing
 
 from .. import _compat
 
-__all__ = ['run_check', 'ExecutableNotFound', 'CalledProcessError']
+__all__ = ["CalledProcessError", "ExecutableNotFound", "run_check"]
 
 
 log = logging.getLogger(__name__)
@@ -20,8 +20,8 @@ BytesOrStrIterator = typing.Union[typing.Iterator[bytes],
 
 
 @typing.overload
-def run_check(cmd: typing.Sequence[typing.Union[os.PathLike, str]], *,
-              input_lines: typing.Optional[typing.Iterator[bytes]] = ...,
+def run_check(cmd: typing.Sequence[os.PathLike | str], *,
+              input_lines: typing.Iterator[bytes] | None = ...,
               encoding: None = ...,
               quiet: bool = ...,
               **kwargs) -> subprocess.CompletedProcess:
@@ -29,8 +29,8 @@ def run_check(cmd: typing.Sequence[typing.Union[os.PathLike, str]], *,
 
 
 @typing.overload
-def run_check(cmd: typing.Sequence[typing.Union[os.PathLike, str]], *,
-              input_lines: typing.Optional[typing.Iterator[str]] = ...,
+def run_check(cmd: typing.Sequence[os.PathLike | str], *,
+              input_lines: typing.Iterator[str] | None = ...,
               encoding: str,
               quiet: bool = ...,
               **kwargs) -> subprocess.CompletedProcess:
@@ -38,18 +38,18 @@ def run_check(cmd: typing.Sequence[typing.Union[os.PathLike, str]], *,
 
 
 @typing.overload
-def run_check(cmd: typing.Sequence[typing.Union[os.PathLike, str]], *,
-              input_lines: typing.Optional[BytesOrStrIterator] = ...,
-              encoding: typing.Optional[str] = ...,
+def run_check(cmd: typing.Sequence[os.PathLike | str], *,
+              input_lines: BytesOrStrIterator | None = ...,
+              encoding: str | None = ...,
               capture_output: bool = ...,
               quiet: bool = ...,
               **kwargs) -> subprocess.CompletedProcess:
     """Accept bytes or string input_lines depending on ``encoding``."""
 
 
-def run_check(cmd: typing.Sequence[typing.Union[os.PathLike, str]], *,
-              input_lines: typing.Optional[BytesOrStrIterator] = None,
-              encoding: typing.Optional[str] = None,
+def run_check(cmd: typing.Sequence[os.PathLike | str], *,
+              input_lines: BytesOrStrIterator | None = None,
+              encoding: str | None = None,
               quiet: bool = False,
               **kwargs) -> subprocess.CompletedProcess:
     """Run the command described by ``cmd``
@@ -57,22 +57,23 @@ def run_check(cmd: typing.Sequence[typing.Union[os.PathLike, str]], *,
 
     Raises:
         CalledProcessError: if the returncode of the subprocess is non-zero.
+
     """
-    log.debug('run %r', cmd)
-    if not kwargs.pop('check', True):  # pragma: no cover
-        raise NotImplementedError('check must be True or omited')
+    log.debug("run %r", cmd)
+    if not kwargs.pop("check", True):  # pragma: no cover
+        raise NotImplementedError("check must be True or omited")
 
     if encoding is not None:
-        kwargs['encoding'] = encoding
+        kwargs["encoding"] = encoding
 
-    kwargs.setdefault('startupinfo', _compat.get_startupinfo())
+    kwargs.setdefault("startupinfo", _compat.get_startupinfo())
 
     try:
         if input_lines is not None:
-            assert kwargs.get('input') is None
+            assert kwargs.get("input") is None
             assert iter(input_lines) is input_lines
-            if kwargs.pop('capture_output'):
-                kwargs['stdout'] = kwargs['stderr'] = subprocess.PIPE
+            if kwargs.pop("capture_output"):
+                kwargs["stdout"] = kwargs["stderr"] = subprocess.PIPE
             proc = _run_input_lines(cmd, input_lines, kwargs=kwargs)
         else:
             proc = subprocess.run(cmd, **kwargs)
@@ -106,27 +107,26 @@ def _run_input_lines(cmd, input_lines, *, kwargs):
 
 def _write_stderr(stderr) -> None:
     if isinstance(stderr, bytes):
-        stderr_encoding = (getattr(sys.stderr, 'encoding', None)
+        stderr_encoding = (getattr(sys.stderr, "encoding", None)
                            or sys.getdefaultencoding())
         stderr = stderr.decode(stderr_encoding)
 
     sys.stderr.write(stderr)
     sys.stderr.flush()
-    return None
 
 
 class ExecutableNotFound(RuntimeError):
     """:exc:`RuntimeError` raised if the Graphviz executable is not found."""
 
-    _msg = ('failed to execute {!r}, '
-            'make sure the Graphviz executables are on your systems\' PATH')
+    _msg = ("failed to execute {!r}, "
+            "make sure the Graphviz executables are on your systems' PATH")
 
     def __init__(self, args) -> None:
         super().__init__(self._msg.format(*args))
 
 
 class CalledProcessError(subprocess.CalledProcessError):
-    """:exc:`~subprocess.CalledProcessError` raised if a subprocess ``returncode`` is not ``0``."""  # noqa: E501
+    """:exc:`~subprocess.CalledProcessError` raised if a subprocess ``returncode`` is not ``0``."""
 
-    def __str__(self) -> 'str':
-        return f'{super().__str__()} [stderr: {self.stderr!r}]'
+    def __str__(self) -> "str":
+        return f"{super().__str__()} [stderr: {self.stderr!r}]"

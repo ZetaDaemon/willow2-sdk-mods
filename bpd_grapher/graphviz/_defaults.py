@@ -1,9 +1,9 @@
 """Set package-wide default parameters and IPython/Jupyter display format."""
 
-__all_ = ['DEFAULT_SOURCE_EXTENSION',
-          'set_default_engine', 'set_default_format', 'set_jupyter_format']
+__all_ = ["DEFAULT_SOURCE_EXTENSION",
+          "set_default_engine", "set_default_format", "set_jupyter_format"]
 
-DEFAULT_SOURCE_EXTENSION = 'gv'
+DEFAULT_SOURCE_EXTENSION = "gv"
 
 
 def set_default_engine(engine: str) -> str:
@@ -17,6 +17,7 @@ def set_default_engine(engine: str) -> str:
 
     Returns:
         The old default value used for ``engine``.
+
     """
     from . import parameters
 
@@ -38,6 +39,7 @@ def set_default_format(format: str) -> str:
 
     Returns:
         The old default value used for ``format``.
+
     """
     from . import parameters
 
@@ -58,6 +60,7 @@ def set_jupyter_format(jupyter_format: str) -> str:
 
     Returns:
         The old default value used for IPython/Jupyter display format.
+
     """
     from . import jupyter_integration
 

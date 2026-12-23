@@ -3,13 +3,10 @@
 import logging
 import os
 import pathlib
-import typing
 
-from . import _tools
-from . import backend
-from . import saving
+from . import _tools, backend, saving
 
-__all__ = ['Render']
+__all__ = ["Render"]
 
 
 log = logging.getLogger(__name__)
@@ -20,18 +17,18 @@ class Render(saving.Save, backend.Render, backend.View):
 
     @_tools.deprecate_positional_args(supported_number=2)
     def render(self,
-               filename: typing.Union[os.PathLike, str, None] = None,
-               directory: typing.Union[os.PathLike, str, None] = None,
+               filename: os.PathLike | str | None = None,
+               directory: os.PathLike | str | None = None,
                view: bool = False,
                cleanup: bool = False,
-               format: typing.Optional[str] = None,
-               renderer: typing.Optional[str] = None,
-               formatter: typing.Optional[str] = None,
-               neato_no_op: typing.Union[bool, int, None] = None,
+               format: str | None = None,
+               renderer: str | None = None,
+               formatter: str | None = None,
+               neato_no_op: bool | int | None = None,
                quiet: bool = False,
                quiet_view: bool = False, *,
-               outfile: typing.Union[os.PathLike, str, None] = None,
-               engine: typing.Optional[str] = None,
+               outfile: os.PathLike | str | None = None,
+               engine: str | None = None,
                raise_if_result_exists: bool = False,
                overwrite_source: bool = False) -> str:
         r"""Save the source to file and render with the Graphviz engine.
@@ -94,6 +91,7 @@ class Render(saving.Save, backend.Render, backend.View):
             so that references to external files
             (e.g. ``[image=images/camelot.png]``)
             can be given as paths relative to the DOT source file.
+
         """
         outfile = _tools.promote_pathlike(outfile)
         if outfile is not None:
@@ -122,7 +120,7 @@ class Render(saving.Save, backend.Render, backend.View):
         rendered = self._render(*args, **kwargs)
 
         if cleanup:
-            log.debug('delete %r', filepath)
+            log.debug("delete %r", filepath)
             os.remove(filepath)
 
         if quiet_view or view:
@@ -130,27 +128,27 @@ class Render(saving.Save, backend.Render, backend.View):
 
         return rendered
 
-    def _view(self, filepath: typing.Union[os.PathLike, str], *,
+    def _view(self, filepath: os.PathLike | str, *,
               format: str, quiet: bool) -> None:
         """Start the right viewer based on file format and platform."""
         methodnames = [
-            f'_view_{format}_{backend.viewing.PLATFORM}',
-            f'_view_{backend.viewing.PLATFORM}',
+            f"_view_{format}_{backend.viewing.PLATFORM}",
+            f"_view_{backend.viewing.PLATFORM}",
         ]
         for name in methodnames:
             view_method = getattr(self, name, None)
             if view_method is not None:
                 break
         else:
-            raise RuntimeError(f'{self.__class__!r} has no built-in viewer'
-                               f' support for {format!r}'
-                               f' on {backend.viewing.PLATFORM!r} platform')
+            raise RuntimeError(f"{self.__class__!r} has no built-in viewer"
+                               f" support for {format!r}"
+                               f" on {backend.viewing.PLATFORM!r} platform")
         view_method(filepath, quiet=quiet)
 
     @_tools.deprecate_positional_args(supported_number=2)
     def view(self,
-             filename: typing.Union[os.PathLike, str, None] = None,
-             directory: typing.Union[os.PathLike, str, None] = None,
+             filename: os.PathLike | str | None = None,
+             directory: os.PathLike | str | None = None,
              cleanup: bool = False,
              quiet: bool = False,
              quiet_view: bool = False) -> str:
@@ -181,6 +179,7 @@ class Render(saving.Save, backend.Render, backend.View):
         Note:
             There is no option to wait for the application to close,
             and no way to retrieve the application's exit status.
+
         """
         return self.render(filename=filename, directory=directory, view=True,
                            cleanup=cleanup, quiet=quiet, quiet_view=quiet_view)

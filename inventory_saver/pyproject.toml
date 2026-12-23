@@ -1,6 +1,6 @@
 [project]
 name = "inventory_saver"
-version = "1.0"
+version = "1"
 authors = [{ name = "ZetaDaemon" }]
 description = """
 Saves items in your inventory and bank, including custom parts.
@@ -15,7 +15,6 @@ items on map transition to prevent broken items."""
 
 [tool.sdkmod]
 name = "Inventory Saver"
-version = "1.0"
 
 [tool.sdkmod_release_script]
 files = ["*.py", "zdict"]

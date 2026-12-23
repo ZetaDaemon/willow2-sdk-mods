@@ -5,15 +5,10 @@ import logging
 import os
 import typing
 
+from . import _tools, jupyter_integration, piping, rendering, saving, unflattening
 from .encoding import DEFAULT_ENCODING
-from . import _tools
-from . import saving
-from . import jupyter_integration
-from . import piping
-from . import rendering
-from . import unflattening
 
-__all__ = ['Source']
+__all__ = ["Source"]
 
 
 log = logging.getLogger(__name__)
@@ -36,17 +31,18 @@ class Source(rendering.Render, saving.Save,
         All parameters except ``source`` are optional. All of them
         can be changed under their corresponding attribute name
         after instance creation.
+
     """
 
     @classmethod
     @_tools.deprecate_positional_args(supported_number=2)
-    def from_file(cls, filename: typing.Union[os.PathLike, str],
-                  directory: typing.Union[os.PathLike, str, None] = None,
-                  format: typing.Optional[str] = None,
-                  engine: typing.Optional[str] = None,
-                  encoding: typing.Optional[str] = DEFAULT_ENCODING,
-                  renderer: typing.Optional[str] = None,
-                  formatter: typing.Optional[str] = None) -> 'Source':
+    def from_file(cls, filename: os.PathLike | str,
+                  directory: os.PathLike | str | None = None,
+                  format: str | None = None,
+                  engine: str | None = None,
+                  encoding: str | None = DEFAULT_ENCODING,
+                  renderer: str | None = None,
+                  formatter: str | None = None) -> "Source":
         """Return an instance with the source string read from the given file.
 
         Args:
@@ -55,6 +51,7 @@ class Source(rendering.Render, saving.Save,
             format: Rendering output format (``'pdf'``, ``'png'``, ...).
             engine: Layout command used (``'dot'``, ``'neato'``, ...).
             encoding: Encoding for loading/saving the source.
+
         """
         directory = _tools.promote_pathlike_directory(directory)
         filepath = (os.path.join(directory, filename) if directory.parts
@@ -63,7 +60,7 @@ class Source(rendering.Render, saving.Save,
         if encoding is None:
             encoding = locale.getpreferredencoding()
 
-        log.debug('read %r with encoding %r', filepath, encoding)
+        log.debug("read %r with encoding %r", filepath, encoding)
         with open(filepath, encoding=encoding) as fd:
             source = fd.read()
 
@@ -75,14 +72,14 @@ class Source(rendering.Render, saving.Save,
 
     @_tools.deprecate_positional_args(supported_number=2)
     def __init__(self, source: str,
-                 filename: typing.Union[os.PathLike, str, None] = None,
-                 directory: typing.Union[os.PathLike, str, None] = None,
-                 format: typing.Optional[str] = None,
-                 engine: typing.Optional[str] = None,
-                 encoding: typing.Optional[str] = DEFAULT_ENCODING, *,
-                 renderer: typing.Optional[str] = None,
-                 formatter: typing.Optional[str] = None,
-                 loaded_from_path: typing.Optional[os.PathLike] = None) -> None:
+                 filename: os.PathLike | str | None = None,
+                 directory: os.PathLike | str | None = None,
+                 format: str | None = None,
+                 engine: str | None = None,
+                 encoding: str | None = DEFAULT_ENCODING, *,
+                 renderer: str | None = None,
+                 formatter: str | None = None,
+                 loaded_from_path: os.PathLike | None = None) -> None:
         super().__init__(filename=filename, directory=directory,
                          format=format, engine=engine,
                          renderer=renderer, formatter=formatter,
@@ -92,7 +89,7 @@ class Source(rendering.Render, saving.Save,
 
     # work around pytype false alarm
     _source: str
-    _loaded_from_path: typing.Optional[os.PathLike]
+    _loaded_from_path: os.PathLike | None
 
     def _copy_kwargs(self, **kwargs):
         """Return the kwargs to create a copy of the instance."""
@@ -108,7 +105,7 @@ class Source(rendering.Render, saving.Save,
         lines = self._source.splitlines(keepends=True)
         yield from lines[:-1]
         for line in lines[-1:]:
-            suffix = '\n' if not line.endswith('\n') else ''
+            suffix = "\n" if not line.endswith("\n") else ""
             yield line + suffix
 
     @property
@@ -118,14 +115,14 @@ class Source(rendering.Render, saving.Save,
         Normalizes so that the string always ends in a final newline.
         """
         source = self._source
-        if not source.endswith('\n'):
-            source += '\n'
+        if not source.endswith("\n"):
+            source += "\n"
         return source
 
     @_tools.deprecate_positional_args(supported_number=2)
-    def save(self, filename: typing.Union[os.PathLike, str, None] = None,
-             directory: typing.Union[os.PathLike, str, None] = None, *,
-             skip_existing: typing.Optional[bool] = None) -> str:
+    def save(self, filename: os.PathLike | str | None = None,
+             directory: os.PathLike | str | None = None, *,
+             skip_existing: bool | None = None) -> str:
         """Save the DOT source to file. Ensure the file ends with a newline.
 
         Args:
@@ -137,11 +134,12 @@ class Source(rendering.Render, saving.Save,
 
         Returns:
             The (possibly relative) path of the saved source file.
+
         """
         skip = (skip_existing is None and self._loaded_from_path
                 and os.path.samefile(self._loaded_from_path, self.filepath))
         if skip:
-            log.debug('.save(skip_existing=None) skip writing Source.from_file(%r)',
+            log.debug(".save(skip_existing=None) skip writing Source.from_file(%r)",
                       self.filepath)
         return super().save(filename=filename, directory=directory,
                             skip_existing=skip)

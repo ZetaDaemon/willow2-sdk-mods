@@ -1,6 +1,6 @@
 """Create new instance copies with cooperative ``super()`` calls."""
 
-__all__ = ['CopyBase']
+__all__ = ["CopyBase"]
 
 
 class CopyBase:
@@ -11,6 +11,7 @@ class CopyBase:
 
         Returns:
             An independent copy of the current object.
+
         """
         kwargs = self._copy_kwargs()
         return self.__class__(**kwargs)

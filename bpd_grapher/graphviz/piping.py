@@ -4,13 +4,9 @@ import codecs
 import logging
 import typing
 
-from . import _tools
-from . import backend
-from . import exceptions
-from . import base
-from . import encoding
+from . import _tools, backend, base, encoding, exceptions
 
-__all__ = ['Pipe']
+__all__ = ["Pipe"]
 
 
 log = logging.getLogger(__name__)
@@ -21,45 +17,45 @@ class Pipe(encoding.Encoding, base.Base, backend.Pipe):
 
     @typing.overload
     def pipe(self,
-             format: typing.Optional[str] = ...,
-             renderer: typing.Optional[str] = ...,
-             formatter: typing.Optional[str] = ...,
-             neato_no_op: typing.Union[bool, int, None] = ...,
+             format: str | None = ...,
+             renderer: str | None = ...,
+             formatter: str | None = ...,
+             neato_no_op: bool | int | None = ...,
              quiet: bool = ..., *,
-             engine: typing.Optional[str] = ...,
+             engine: str | None = ...,
              encoding: None = ...) -> bytes:
         """Return bytes with default ``encoding=None``."""
 
     @typing.overload
     def pipe(self,
-             format: typing.Optional[str] = ...,
-             renderer: typing.Optional[str] = ...,
-             formatter: typing.Optional[str] = ...,
-             neato_no_op: typing.Union[bool, int, None] = ...,
+             format: str | None = ...,
+             renderer: str | None = ...,
+             formatter: str | None = ...,
+             neato_no_op: bool | int | None = ...,
              quiet: bool = ..., *,
-             engine: typing.Optional[str] = ...,
+             engine: str | None = ...,
              encoding: str) -> str:
         """Return string when given encoding."""
 
     @typing.overload
     def pipe(self,
-             format: typing.Optional[str] = ...,
-             renderer: typing.Optional[str] = ...,
-             formatter: typing.Optional[str] = ...,
-             neato_no_op: typing.Union[bool, int, None] = ...,
+             format: str | None = ...,
+             renderer: str | None = ...,
+             formatter: str | None = ...,
+             neato_no_op: bool | int | None = ...,
              quiet: bool = ..., *,
-             engine: typing.Optional[str] = ...,
-             encoding: typing.Optional[str]) -> typing.Union[bytes, str]:
+             engine: str | None = ...,
+             encoding: str | None) -> bytes | str:
         """Return bytes or string depending on encoding argument."""
 
     def pipe(self,
-             format: typing.Optional[str] = None,
-             renderer: typing.Optional[str] = None,
-             formatter: typing.Optional[str] = None,
-             neato_no_op: typing.Union[bool, int, None] = None,
+             format: str | None = None,
+             renderer: str | None = None,
+             formatter: str | None = None,
+             neato_no_op: bool | int | None = None,
              quiet: bool = False, *,
-             engine: typing.Optional[str] = None,
-             encoding: typing.Optional[str] = None) -> typing.Union[bytes, str]:
+             engine: str | None = None,
+             encoding: str | None = None) -> bytes | str:
         """Return the source piped through the Graphviz layout command.
 
         Args:
@@ -100,6 +96,7 @@ class Pipe(encoding.Encoding, base.Base, backend.Pipe):
             '<?xml version='
             >>> graphviz.Source(source, format='svg').pipe(encoding='utf-8')[:14]
             '<?xml version='
+
         """
         return self._pipe_legacy(format,
                                  renderer=renderer,
@@ -111,13 +108,13 @@ class Pipe(encoding.Encoding, base.Base, backend.Pipe):
 
     @_tools.deprecate_positional_args(supported_number=2)
     def _pipe_legacy(self,
-                     format: typing.Optional[str] = None,
-                     renderer: typing.Optional[str] = None,
-                     formatter: typing.Optional[str] = None,
-                     neato_no_op: typing.Union[bool, int, None] = None,
+                     format: str | None = None,
+                     renderer: str | None = None,
+                     formatter: str | None = None,
+                     neato_no_op: bool | int | None = None,
                      quiet: bool = False, *,
-                     engine: typing.Optional[str] = None,
-                     encoding: typing.Optional[str] = None) -> typing.Union[bytes, str]:
+                     engine: str | None = None,
+                     encoding: str | None = None) -> bytes | str:
         return self._pipe_future(format,
                                  renderer=renderer,
                                  formatter=formatter,
@@ -126,13 +123,13 @@ class Pipe(encoding.Encoding, base.Base, backend.Pipe):
                                  engine=engine,
                                  encoding=encoding)
 
-    def _pipe_future(self, format: typing.Optional[str] = None, *,
-                     renderer: typing.Optional[str] = None,
-                     formatter: typing.Optional[str] = None,
-                     neato_no_op: typing.Union[bool, int, None] = None,
+    def _pipe_future(self, format: str | None = None, *,
+                     renderer: str | None = None,
+                     formatter: str | None = None,
+                     neato_no_op: bool | int | None = None,
                      quiet: bool = False,
-                     engine: typing.Optional[str] = None,
-                     encoding: typing.Optional[str] = None) -> typing.Union[bytes, str]:
+                     engine: str | None = None,
+                     encoding: str | None = None) -> bytes | str:
         args, kwargs = self._get_pipe_parameters(engine=engine,
                                                  format=format,
                                                  renderer=renderer,

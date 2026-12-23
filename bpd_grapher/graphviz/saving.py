@@ -2,14 +2,10 @@
 
 import logging
 import os
-import typing
 
-from . import _defaults
-from . import _tools
-from . import base
-from . import encoding
+from . import _defaults, _tools, base, encoding
 
-__all__ = ['Save']
+__all__ = ["Save"]
 
 log = logging.getLogger(__name__)
 
@@ -17,20 +13,20 @@ log = logging.getLogger(__name__)
 class Save(encoding.Encoding, base.Base):
     """Save DOT source lines to file."""
 
-    directory: typing.Union[str, bytes] = ''
+    directory: str | bytes = ""
 
     _default_extension = _defaults.DEFAULT_SOURCE_EXTENSION
 
     _mkdirs = staticmethod(_tools.mkdirs)
 
     def __init__(self, *,
-                 filename: typing.Union[os.PathLike, str],
-                 directory: typing.Union[os.PathLike, str, None] = None,
+                 filename: os.PathLike | str,
+                 directory: os.PathLike | str | None = None,
                  **kwargs) -> None:
         super().__init__(**kwargs)
 
         if filename is None:
-            filename = f'{self.__class__.__name__}.{self._default_extension}'
+            filename = f"{self.__class__.__name__}.{self._default_extension}"
 
         self.filename = os.fspath(filename)
         """str: Target file name for saving the DOT source file."""
@@ -40,9 +36,9 @@ class Save(encoding.Encoding, base.Base):
 
     def _copy_kwargs(self, **kwargs):
         """Return the kwargs to create a copy of the instance."""
-        assert 'directory' not in kwargs
-        if 'directory' in self.__dict__:
-            kwargs['directory'] = self.directory
+        assert "directory" not in kwargs
+        if "directory" in self.__dict__:
+            kwargs["directory"] = self.directory
         return super()._copy_kwargs(filename=self.filename, **kwargs)
 
     @property
@@ -51,9 +47,9 @@ class Save(encoding.Encoding, base.Base):
         return os.path.join(self.directory, self.filename)
 
     @_tools.deprecate_positional_args(supported_number=2)
-    def save(self, filename: typing.Union[os.PathLike, str, None] = None,
-             directory: typing.Union[os.PathLike, str, None] = None, *,
-             skip_existing: typing.Optional[bool] = False) -> str:
+    def save(self, filename: os.PathLike | str | None = None,
+             directory: os.PathLike | str | None = None, *,
+             skip_existing: bool | None = False) -> str:
         """Save the DOT source to file. Ensure the file ends with a newline.
 
         Args:
@@ -63,6 +59,7 @@ class Save(encoding.Encoding, base.Base):
 
         Returns:
             The (possibly relative) path of the saved source file.
+
         """
         if filename is not None:
             self.filename = filename
@@ -75,9 +72,8 @@ class Save(encoding.Encoding, base.Base):
 
         self._mkdirs(filepath)
 
-        log.debug('write lines to %r', filepath)
-        with open(filepath, 'w', encoding=self.encoding) as fd:
-            for uline in self:
-                fd.write(uline)
+        log.debug("write lines to %r", filepath)
+        with open(filepath, "w", encoding=self.encoding) as fd:
+            fd.writelines(self)
 
         return filepath

@@ -1,15 +1,13 @@
 """Encoding parameter handling and default."""
 
-import typing
-
 import codecs
 import locale
 
 from . import copying
 
-__all__ = ['DEFAULT_ENCODING', 'Encoding']
+__all__ = ["DEFAULT_ENCODING", "Encoding"]
 
-DEFAULT_ENCODING = 'utf-8'
+DEFAULT_ENCODING = "utf-8"
 
 
 class Encoding(copying.CopyBase):
@@ -17,7 +15,7 @@ class Encoding(copying.CopyBase):
 
     _encoding = DEFAULT_ENCODING
 
-    def __init__(self, *, encoding: typing.Optional[str] = DEFAULT_ENCODING,
+    def __init__(self, *, encoding: str | None = DEFAULT_ENCODING,
                  **kwargs) -> None:
         super().__init__(**kwargs)
 
@@ -33,7 +31,7 @@ class Encoding(copying.CopyBase):
         return self._encoding
 
     @encoding.setter
-    def encoding(self, encoding: typing.Optional[str]) -> None:
+    def encoding(self, encoding: str | None) -> None:
         if encoding is None:
             encoding = locale.getpreferredencoding()
 

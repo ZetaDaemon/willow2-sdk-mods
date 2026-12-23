@@ -2,39 +2,42 @@
 
 import functools
 import re
-import typing
 import warnings
 
-from . import _tools
-from . import exceptions
+from . import _tools, exceptions
 
-__all__ = ['quote', 'quote_edge',
-           'a_list', 'attr_list',
-           'escape', 'nohtml']
+__all__ = [
+    "a_list",
+    "attr_list",
+    "escape",
+    "nohtml",
+    "quote",
+    "quote_edge",
+]
 
 # https://www.graphviz.org/doc/info/lang.html
 # https://www.graphviz.org/doc/info/attrs.html#k:escString
 
-HTML_STRING = re.compile(r'<.*>$', re.DOTALL)
+HTML_STRING = re.compile(r"<.*>$", re.DOTALL)
 
-ID = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*|-?(\.[0-9]+|[0-9]+(\.[0-9]*)?))$')
+ID = re.compile(r"([a-zA-Z_][a-zA-Z0-9_]*|-?(\.[0-9]+|[0-9]+(\.[0-9]*)?))$")
 
-KEYWORDS = {'node', 'edge', 'graph', 'digraph', 'subgraph', 'strict'}
+KEYWORDS = {"node", "edge", "graph", "digraph", "subgraph", "strict"}
 
-COMPASS = {'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw', 'c', '_'}  # TODO
+COMPASS = {"n", "ne", "e", "se", "s", "sw", "w", "nw", "c", "_"}  # TODO
 
-FINAL_ODD_BACKSLASHES = re.compile(r'(?<!\\)(?:\\{2})*\\$')
+FINAL_ODD_BACKSLASHES = re.compile(r"(?<!\\)(?:\\{2})*\\$")
 
-QUOTE_WITH_OPTIONAL_BACKSLASHES = re.compile(r'''
+QUOTE_WITH_OPTIONAL_BACKSLASHES = re.compile(r"""
                                             (?P<escaped_backslashes>(?:\\{2})*)
                                             \\?  # treat \" same as "
                                             (?P<literal_quote>")
-                                            ''', flags=re.VERBOSE)
+                                            """, flags=re.VERBOSE)
 
 ESCAPE_UNESCAPED_QUOTES = functools.partial(QUOTE_WITH_OPTIONAL_BACKSLASHES.sub,
-                                            r'\g<escaped_backslashes>'
-                                            r'\\'
-                                            r'\g<literal_quote>')
+                                            r"\g<escaped_backslashes>"
+                                            r"\\"
+                                            r"\g<literal_quote>")
 
 
 @_tools.deprecate_positional_args(supported_number=1)
@@ -83,8 +86,8 @@ def quote(identifier: str,
         pass
     elif not is_valid_id(identifier) or identifier.lower() in dot_keywords:
         if endswith_odd_number_of_backslashes(identifier):
-            warnings.warn('expect syntax error scanning invalid quoted string:'
-                          f' {identifier!r}',
+            warnings.warn("expect syntax error scanning invalid quoted string:"
+                          f" {identifier!r}",
                           category=exceptions.DotSyntaxWarning)
         return f'"{escape_unescaped_quotes(identifier)}"'
     return identifier
@@ -102,38 +105,38 @@ def quote_edge(identifier: str) -> str:
     >>> quote_edge('spam:eggs:s')
     'spam:eggs:s'
     """
-    node, _, rest = identifier.partition(':')
+    node, _, rest = identifier.partition(":")
     parts = [quote(node)]
     if rest:
-        port, _, compass = rest.partition(':')
+        port, _, compass = rest.partition(":")
         parts.append(quote(port))
         if compass:
             parts.append(compass)
-    return ':'.join(parts)
+    return ":".join(parts)
 
 
 @_tools.deprecate_positional_args(supported_number=1)
-def a_list(label: typing.Optional[str] = None,
+def a_list(label: str | None = None,
            kwargs=None, attributes=None) -> str:
     """Return assembled DOT a_list string.
 
     >>> a_list('spam', kwargs={'spam': None, 'ham': 'ham ham', 'eggs': ''})  # doctest: +NO_EXE
     'label=spam eggs="" ham="ham ham"'
     """
-    result = [f'label={quote(label)}'] if label is not None else []
+    result = [f"label={quote(label)}"] if label is not None else []
     if kwargs:
-        result += [f'{quote(k)}={quote(v)}'
+        result += [f"{quote(k)}={quote(v)}"
                    for k, v in _tools.mapping_items(kwargs) if v is not None]
     if attributes:
-        if hasattr(attributes, 'items'):
+        if hasattr(attributes, "items"):
             attributes = _tools.mapping_items(attributes)
-        result += [f'{quote(k)}={quote(v)}'
+        result += [f"{quote(k)}={quote(v)}"
                    for k, v in attributes if v is not None]
-    return ' '.join(result)
+    return " ".join(result)
 
 
 @_tools.deprecate_positional_args(supported_number=1)
-def attr_list(label: typing.Optional[str] = None,
+def attr_list(label: str | None = None,
               kwargs=None, attributes=None) -> str:
     """Return assembled DOT attribute list string.
 
@@ -151,8 +154,8 @@ def attr_list(label: typing.Optional[str] = None,
     """
     content = a_list(label, kwargs=kwargs, attributes=attributes)
     if not content:
-        return ''
-    return f' [{content}]'
+        return ""
+    return f" [{content}]"
 
 
 class Quote:
@@ -183,11 +186,12 @@ def escape(s: str) -> str:
         >>> print(graphviz.escape(r'\l'))
         \\l
 
-    See also:
+    See Also:
         Upstream documentation:
         https://www.graphviz.org/doc/info/attrs.html#k:escString
+
     """
-    return nohtml(s.replace('\\', '\\\\'))
+    return nohtml(s.replace("\\", "\\\\"))
 
 
 class NoHtml(str):
@@ -217,5 +221,6 @@ def nohtml(s: str) -> str:
         graph {
             "<>-*-<>"
         }
+
     """
     return NoHtml(s)

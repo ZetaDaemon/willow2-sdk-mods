@@ -87,7 +87,7 @@ eval_attr.add_argument(
 
 
 @command(
-    splitter=obj_name_splitter, description="Get the value of an AttributeInitializationDefinition"
+    splitter=obj_name_splitter, description="Get the value of an AttributeInitializationDefinition",
 )
 def eval_initdef(args: argparse.Namespace) -> None:
     initdef = parse_object(args.initdef)
@@ -123,12 +123,12 @@ def eval_initdef(args: argparse.Namespace) -> None:
                 BaseValueScaleConstant=1,
             ),
             context,
-        )
+        ),
     )
 
 
 eval_initdef.add_argument(
-    "initdef", help="The AttributeInitializationDefinition to get the value of."
+    "initdef", help="The AttributeInitializationDefinition to get the value of.",
 )
 eval_initdef.add_argument(
     "context",

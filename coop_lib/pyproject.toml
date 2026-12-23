@@ -1,6 +1,6 @@
 [project]
 name = "coop_lib"
-version = "1.0"
+version = "1"
 authors = [{ name = "ZetaDaemon" }]
 description = """
 Handles network registration to allow objects to sync in coop.

@@ -5,9 +5,8 @@ import importlib
 import math
 import struct
 import sys
-from enum import IntEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import unrealsdk
 from command_extensions.builtins import obj_name_splitter
@@ -29,60 +28,9 @@ if TYPE_CHECKING:
     from bl2.GearboxFramework import BehaviorProviderDefinition
 
     EBaseValueMode = AttributeInitializationDefinition.EBaseValueMode
-    EnumBehaviorVariableType = BehaviorProviderDefinition.EBehaviorVariableType
 
 else:
     EBaseValueMode = unrealsdk.find_enum("EBaseValueMode")
-    EnumBehaviorVariableType = unrealsdk.find_enum("EBehaviorVariableType")
-
-
-class EBinaryMathOperation(IntEnum):
-    BoolBool_XNOR = 2
-    BoolBool_AND = 3
-    BoolBool_OR = 4
-    BoolBool_XOR = 5
-    FloatFloat_Equal = 6
-    FloatFloat_Greater = 7
-    FloatFloat_GreaterEqual = 8
-    FloatFloat_Less = 9
-    FloatFloat_LessEqual = 10
-    FloatFloat_NotEqual = 11
-    IntInt_Equal = 12
-    IntInt_Less = 13
-    IntInt_LessEqual = 14
-    IntInt_Greater = 15
-    IntInt_GreaterEqual = 16
-    IntInt_NotEqual = 17
-    ObjectObject_Equal = 18
-    ObjectObject_NotEqual = 19
-    IntInt_Add = 1000002
-    IntInt_Subtract = 1000003
-    IntInt_Mult = 1000004
-    IntInt_Divide = 1000005
-    IntInt_Power = 1000006
-    IntInt_RandomRange = 1000007
-    IntInt_Average = 1000008
-    IntInt_Min = 1000009
-    IntInt_Max = 1000010
-    FloatFloat_Add = 2000002
-    FloatFloat_Subtract = 2000003
-    FloatFloat_Mult = 2000004
-    FloatFloat_Divide = 2000005
-    FloatFloat_Power = 2000006
-    FloatFloat_RandomRange = 2000007
-    FloatFloat_Average = 2000008
-    FloatFloat_Min = 2000009
-    FloatFloat_Max = 2000010
-    VectorVector_Dot = 2000011
-    VectorVector_Distance = 2000012
-    VectorVector_Add = 3000002
-    VectorVector_Subtract = 3000003
-    VectorVector_Divide = 3000004
-    VectorVector_Multiply = 3000005
-    VectorVector_Project = 3000006
-    VectorVector_Cross = 3000007
-    VectorVector_NormalizeDifference = 3000008
-    VectorVector_Rotate = 3000009
 
 
 EBehaviorVariableLinkType = ["Unknown", "Context", "Input", "Output", "MAX"]
@@ -314,7 +262,7 @@ def get_behaviour_name(behaviour: UObject, idx: int, sidx: int) -> str:
 
 
 def get_variable_data(
-    behavior_sequence: BehaviorProviderDefinition.BehaviorSequenceData, linked_variables: int
+    behavior_sequence: BehaviorProviderDefinition.BehaviorSequenceData, linked_variables: int,
 ) -> str:
     data = ""
     idx, length = parse_arrayindexandlength(linked_variables)
@@ -340,7 +288,7 @@ def get_variable_data(
             d_name = d.Name if d.Name != "None" else ""
             data += str(
                 f"[{behavior_sequence.ConsolidatedLinkedVariables[v]}]{d_name}"
-                f"({EBehaviorVariableType[d.Type]}) "
+                f"({EBehaviorVariableType[d.Type]}) ",
             )
         data += f"via [{var}]{link_data.PropertyName}"
 
@@ -367,20 +315,20 @@ def generate_graph(
     dot.edge_attr.update(arrowhead="vee")
     dot.body.append(
         f"""    labelloc="t";
-		label="{behavior_provider_definition._path_name()}";\n"""
+		label="{behavior_provider_definition._path_name()}";\n""",
     )
     event_subgraph = graphviz.Digraph()
     event_subgraph.attr(rank="min")
     for behavior_sequence_idx, behavior_sequence in enumerate(
-        behavior_provider_definition.BehaviorSequences
+        behavior_provider_definition.BehaviorSequences,
     ):
         for event_data_idx, event_data in enumerate(behavior_sequence.EventData2):
             event_info = get_event_name(
-                behavior_sequence, event_data, behavior_sequence_idx, event_data_idx
+                behavior_sequence, event_data, behavior_sequence_idx, event_data_idx,
             )
             try:
                 event_info += get_variable_data(
-                    behavior_sequence, event_data.OutputVariables.ArrayIndexAndLength
+                    behavior_sequence, event_data.OutputVariables.ArrayIndexAndLength,
                 )
             except BpdError as e:
                 unrealsdk.logging.error(f"Error for event:\n{event_data}")
@@ -388,7 +336,7 @@ def generate_graph(
                 return None
             event_subgraph.node(
                 get_event_name(
-                    behavior_sequence, event_data, behavior_sequence_idx, event_data_idx
+                    behavior_sequence, event_data, behavior_sequence_idx, event_data_idx,
                 ),
                 event_info,
                 shape="box",
@@ -404,15 +352,15 @@ def generate_graph(
             full_name = full_name.replace(try_get_pathname(behavior_data.Behavior.Outer), "")[1:]
 
             behavior_info = get_behaviour_name(
-                behavior_data.Behavior, behavior_data_idx, behavior_sequence_idx
+                behavior_data.Behavior, behavior_data_idx, behavior_sequence_idx,
             )
             try:
                 behavior_info += get_variable_data(
-                    behavior_sequence, behavior_data.LinkedVariables.ArrayIndexAndLength
+                    behavior_sequence, behavior_data.LinkedVariables.ArrayIndexAndLength,
                 )
             except BpdError as e:
                 unrealsdk.logging.error(
-                    f"Error for behavior:\n[{behavior_data_idx}]{behavior_data}"
+                    f"Error for behavior:\n[{behavior_data_idx}]{behavior_data}",
                 )
                 unrealsdk.logging.error(e)
                 return None
@@ -420,7 +368,7 @@ def generate_graph(
             if behavior_data.Behavior.Class.Name in REMOTE_EVENT_CLASSES:
                 dot.node(
                     get_behaviour_name(
-                        behavior_data.Behavior, behavior_data_idx, behavior_sequence_idx
+                        behavior_data.Behavior, behavior_data_idx, behavior_sequence_idx,
                     ),
                     behavior_info,
                     shape="cds",
@@ -431,7 +379,7 @@ def generate_graph(
             else:
                 dot.node(
                     get_behaviour_name(
-                        behavior_data.Behavior, behavior_data_idx, behavior_sequence_idx
+                        behavior_data.Behavior, behavior_data_idx, behavior_sequence_idx,
                     ),
                     behavior_info,
                     shape="box",
@@ -441,10 +389,10 @@ def generate_graph(
             idx, length = parse_arrayindexandlength(event_data.OutputLinks.ArrayIndexAndLength)
             for i, link in enumerate(list(range(idx, idx + length))):
                 link_id, idx = parse_linkidandlinkedbehavior(
-                    behavior_sequence.ConsolidatedOutputLinkData[link].LinkIdAndLinkedBehavior
+                    behavior_sequence.ConsolidatedOutputLinkData[link].LinkIdAndLinkedBehavior,
                 )
                 rounded_delay = simple_round(
-                    behavior_sequence.ConsolidatedOutputLinkData[link].ActivateDelay
+                    behavior_sequence.ConsolidatedOutputLinkData[link].ActivateDelay,
                 )
                 delay = (
                     ""
@@ -453,10 +401,10 @@ def generate_graph(
                 )
                 dot.edge(
                     get_event_name(
-                        behavior_sequence, event_data, behavior_sequence_idx, event_data_idx
+                        behavior_sequence, event_data, behavior_sequence_idx, event_data_idx,
                     ),
                     get_behaviour_name(
-                        behavior_sequence.BehaviorData2[idx].Behavior, idx, behavior_sequence_idx
+                        behavior_sequence.BehaviorData2[idx].Behavior, idx, behavior_sequence_idx,
                     ),
                     label=f"[{i}] ({link_id},{idx}){delay}",
                 )
@@ -466,10 +414,10 @@ def generate_graph(
             idx, length = parse_arrayindexandlength(behavior_data.OutputLinks.ArrayIndexAndLength)
             for i, link in enumerate(list(range(idx, idx + length))):
                 link_id, idx = parse_linkidandlinkedbehavior(
-                    behavior_sequence.ConsolidatedOutputLinkData[link].LinkIdAndLinkedBehavior
+                    behavior_sequence.ConsolidatedOutputLinkData[link].LinkIdAndLinkedBehavior,
                 )
                 rounded_delay = simple_round(
-                    behavior_sequence.ConsolidatedOutputLinkData[link].ActivateDelay
+                    behavior_sequence.ConsolidatedOutputLinkData[link].ActivateDelay,
                 )
                 delay = (
                     ""
@@ -480,10 +428,10 @@ def generate_graph(
                     continue
                 dot.edge(
                     get_behaviour_name(
-                        behavior_data.Behavior, behavior_data_idx, behavior_sequence_idx
+                        behavior_data.Behavior, behavior_data_idx, behavior_sequence_idx,
                     ),
                     get_behaviour_name(
-                        behavior_sequence.BehaviorData2[idx].Behavior, idx, behavior_sequence_idx
+                        behavior_sequence.BehaviorData2[idx].Behavior, idx, behavior_sequence_idx,
                     ),
                     label=(
                         f"[{i}] ({link_id},{idx}){delay} "
@@ -499,7 +447,7 @@ def graph_bpd(args: argparse.Namespace) -> None:
     dot = generate_graph(unrealsdk.find_object("BehaviorProviderDefinition", args.bpd))
     if dot is not None:
         dot.render(
-            filename="bpd", format="pdf", directory=SETTINGS_DIR / "bpds", view=not args.no_view
+            filename="bpd", format="pdf", directory=SETTINGS_DIR / "bpds", view=not args.no_view,
         )
 
 

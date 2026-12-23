@@ -3,11 +3,9 @@
 import contextlib
 import typing
 
-from . import _tools
-from . import base
-from . import quoting
+from . import _tools, base, quoting
 
-__all__ = ["GraphSyntax", "DigraphSyntax", "Dot"]
+__all__ = ["DigraphSyntax", "Dot", "GraphSyntax"]
 
 
 def comment(line: str) -> str:
@@ -108,8 +106,8 @@ class Dot(quoting.Quote, base.Base):
     def __init__(
         self,
         *,
-        name: typing.Optional[str] = None,
-        comment: typing.Optional[str] = None,
+        name: str | None = None,
+        comment: str | None = None,
         graph_attr=None,
         node_attr=None,
         edge_attr=None,
@@ -158,6 +156,7 @@ class Dot(quoting.Quote, base.Base):
 
         Args:
             keep_attrs (bool): preserve graph/node/egde_attr mappings
+
         """
         if not keep_attrs:
             for a in (self.graph_attr, self.node_attr, self.edge_attr):
@@ -192,7 +191,7 @@ class Dot(quoting.Quote, base.Base):
 
     @_tools.deprecate_positional_args(supported_number=3)
     def node(
-        self, name: str, label: typing.Optional[str] = None, _attributes=None, **attrs
+        self, name: str, label: str | None = None, _attributes=None, **attrs,
     ) -> None:
         """Create a node.
 
@@ -206,6 +205,7 @@ class Dot(quoting.Quote, base.Base):
             and strings of the form ``<...>`` have a special meaning.
             See the sections :ref:`backslash-escapes` and
             :ref:`quoting-and-html-like-labels` in the user guide for details.
+
         """
         name = self._quote(name)
         attr_list = self._attr_list(label, kwargs=attrs, attributes=_attributes)
@@ -217,7 +217,7 @@ class Dot(quoting.Quote, base.Base):
         self,
         tail_name: str,
         head_name: str,
-        label: typing.Optional[str] = None,
+        label: str | None = None,
         _attributes=None,
         **attrs,
     ) -> None:
@@ -242,6 +242,7 @@ class Dot(quoting.Quote, base.Base):
             and strings of the form ``<...>`` have a special meaning.
             See the sections :ref:`backslash-escapes` and
             :ref:`quoting-and-html-like-labels` in the user guide for details.
+
         """
         tail_name = self._quote_edge(tail_name)
         head_name = self._quote_edge(head_name)
@@ -262,13 +263,14 @@ class Dot(quoting.Quote, base.Base):
             by (optional) colon(s) into ``node`` name, ``port`` name,
             and ``compass`` (e.g. ``sw``).
             See :ref:`details in the User Guide <node-ports-compass>`.
+
         """
         edge = self._edge_plain
         quote = self._quote_edge
         self.body += [edge(tail=quote(t), head=quote(h)) for t, h in tail_head_iter]
 
     @_tools.deprecate_positional_args(supported_number=2)
-    def attr(self, kw: typing.Optional[str] = None, _attributes=None, **attrs) -> None:
+    def attr(self, kw: str | None = None, _attributes=None, **attrs) -> None:
         """Add a general or graph/node/edge attribute statement.
 
         Args:
@@ -277,6 +279,7 @@ class Dot(quoting.Quote, base.Base):
             attrs: Attributes to be set (must be strings, may be empty).
 
         See the :ref:`usage examples in the User Guide <attributes>`.
+
         """
         if kw is not None and kw.lower() not in ("graph", "node", "edge"):
             raise ValueError(f"attr statement must target graph, node, or edge: {kw!r}")
@@ -293,8 +296,8 @@ class Dot(quoting.Quote, base.Base):
     def subgraph(
         self,
         graph=None,
-        name: typing.Optional[str] = None,
-        comment: typing.Optional[str] = None,
+        name: str | None = None,
+        comment: str | None = None,
         graph_attr=None,
         node_attr=None,
         edge_attr=None,
@@ -332,6 +335,7 @@ class Dot(quoting.Quote, base.Base):
             If the ``name`` of the subgraph begins with
             ``'cluster'`` (all lowercase)
             the layout engine will treat it as a special cluster subgraph.
+
         """  # noqa: D205
         if graph is None:
             kwargs = self._copy_kwargs()

@@ -17,12 +17,12 @@ def drop_loot_inner(obj: UObject, quantity: int, level: int) -> None:
             new_items.extend(items)
     elif obj.Class._inherits(unrealsdk.find_class("InventoryBalanceDefinition")):
         _, items = ITEM_POOL_STATIC.SpawnBalancedInventoryFromInventoryBalanceDefinition(
-            obj, quantity, level, 0, willow_pc, []
+            obj, quantity, level, 0, willow_pc, [],
         )
         new_items.extend(items)
     else:
         unrealsdk.logging.warning(
-            f"{obj} is not an ItemPoolDefinition or InventoryBalanceDefinition"
+            f"{obj} is not an ItemPoolDefinition or InventoryBalanceDefinition",
         )
         return
     for item in new_items:

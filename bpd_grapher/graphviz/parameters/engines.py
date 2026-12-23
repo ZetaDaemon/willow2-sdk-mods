@@ -1,21 +1,20 @@
 """Rendering engine parameter handling."""
 
-import typing
 
 from . import base
 
-__all__ = ['ENGINES', 'verify_engine', 'Engine']
+__all__ = ["ENGINES", "Engine", "verify_engine"]
 
-ENGINES = {'dot',  # https://www.graphviz.org/pdf/dot.1.pdf
-           'neato',
-           'twopi',
-           'circo',
-           'fdp',
-           'sfdp',
-           'patchwork',
-           'osage'}
+ENGINES = {"dot",  # https://www.graphviz.org/pdf/dot.1.pdf
+           "neato",
+           "twopi",
+           "circo",
+           "fdp",
+           "sfdp",
+           "patchwork",
+           "osage"}
 
-DEFAULT_ENGINE = 'dot'
+DEFAULT_ENGINE = "dot"
 
 REQUIRED = True
 
@@ -23,10 +22,10 @@ REQUIRED = True
 def verify_engine(engine: str, *, required: bool = REQUIRED) -> None:
     if engine is None:
         if required:
-            raise ValueError('missing engine')
+            raise ValueError("missing engine")
     elif engine.lower() not in ENGINES:
-        raise ValueError(f'unknown engine: {engine!r}'
-                         f' (must be one of {sorted(ENGINES)})')
+        raise ValueError(f"unknown engine: {engine!r}"
+                         f" (must be one of {sorted(ENGINES)})")
 
 
 class Engine(base.ParameterBase):
@@ -36,7 +35,7 @@ class Engine(base.ParameterBase):
 
     _verify_engine = staticmethod(verify_engine)
 
-    def __init__(self, *, engine: typing.Optional[str] = None, **kwargs) -> None:
+    def __init__(self, *, engine: str | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
 
         if engine is not None:
@@ -44,15 +43,16 @@ class Engine(base.ParameterBase):
 
     def _copy_kwargs(self, **kwargs):
         """Return the kwargs to create a copy of the instance."""
-        engine = self._getattr_from_dict('_engine')
+        engine = self._getattr_from_dict("_engine")
         if engine is not None:
-            kwargs['engine'] = engine
+            kwargs["engine"] = engine
         return super()._copy_kwargs(**kwargs)
 
     @property
     def engine(self) -> str:
         """The layout engine used for rendering
-            (``'dot'``, ``'neato'``, ...)."""
+        (``'dot'``, ``'neato'``, ...).
+        """
         return self._engine
 
     @engine.setter

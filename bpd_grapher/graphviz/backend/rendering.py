@@ -5,18 +5,14 @@ import pathlib
 import typing
 import warnings
 
+from .. import _tools, exceptions, parameters
 from .._defaults import DEFAULT_SOURCE_EXTENSION
-from .. import _tools
-from .. import exceptions
-from .. import parameters
+from . import dot_command, execute
 
-from . import dot_command
-from . import execute
-
-__all__ = ['get_format', 'get_filepath', 'render']
+__all__ = ["get_filepath", "get_format", "render"]
 
 
-def get_format(outfile: pathlib.Path, *, format: typing.Optional[str]) -> str:
+def get_format(outfile: pathlib.Path, *, format: str | None) -> str:
     """Return format inferred from outfile suffix and/or given ``format``.
 
     Args:
@@ -31,16 +27,17 @@ def get_format(outfile: pathlib.Path, *, format: typing.Optional[str]) -> str:
             is empty/unknown.
         graphviz.FormatSuffixMismatchWarning: If the suffix of ``outfile``
             does not match the given ``format``.
+
     """
     try:
         inferred_format = infer_format(outfile)
     except ValueError:
         if format is None:
-            msg = ('cannot infer rendering format'
-                   f' from suffix {outfile.suffix!r}'
-                   f' of outfile: {os.fspath(outfile)!r}'
-                   ' (provide format or outfile with a suffix'
-                   f' from {get_supported_suffixes()!r})')
+            msg = ("cannot infer rendering format"
+                   f" from suffix {outfile.suffix!r}"
+                   f" of outfile: {os.fspath(outfile)!r}"
+                   " (provide format or outfile with a suffix"
+                   f" from {get_supported_suffixes()!r})")
             raise exceptions.RequiredArgumentError(msg)
 
         warnings.warn(f'unknown outfile suffix {outfile.suffix!r}'
@@ -50,24 +47,24 @@ def get_format(outfile: pathlib.Path, *, format: typing.Optional[str]) -> str:
     else:
         assert inferred_format is not None
         if format is not None and format.lower() != inferred_format:
-            warnings.warn(f'expected format {inferred_format!r} from outfile'
-                          f' differs from given format: {format!r}',
+            warnings.warn(f"expected format {inferred_format!r} from outfile"
+                          f" differs from given format: {format!r}",
                           category=exceptions.FormatSuffixMismatchWarning)
             return format
 
         return inferred_format
 
 
-def get_supported_suffixes() -> typing.List[str]:
+def get_supported_suffixes() -> list[str]:
     """Return a sorted list of supported outfile suffixes for exception/warning messages.
 
     >>> get_supported_suffixes()  # doctest: +ELLIPSIS
     ['.bmp', ...]
     """
-    return [f'.{format}' for format in get_supported_formats()]
+    return [f".{format}" for format in get_supported_formats()]
 
 
-def get_supported_formats() -> typing.List[str]:
+def get_supported_formats() -> list[str]:
     """Return a sorted list of supported formats for exception/warning messages.
 
     >>> get_supported_formats()  # doctest: +ELLIPSIS
@@ -107,35 +104,37 @@ def infer_format(outfile: pathlib.Path) -> str:
         ...
     ValueError: cannot infer rendering format from suffix '.wav' of outfile: 'spam.wav'
     (unknown format: 'wav', provide outfile with a suffix from ['.bmp', ...])
+
     """
     if not outfile.suffix:
-        raise ValueError('cannot infer rendering format from outfile:'
-                         f' {os.fspath(outfile)!r} (missing suffix)')
+        raise ValueError("cannot infer rendering format from outfile:"
+                         f" {os.fspath(outfile)!r} (missing suffix)")
 
-    start, sep, format_ = outfile.suffix.partition('.')
+    start, sep, format_ = outfile.suffix.partition(".")
     assert sep and not start, f"{outfile.suffix!r}.startswith('.')"
     format_ = format_.lower()
 
     try:
         parameters.verify_format(format_)
     except ValueError:
-        raise ValueError('cannot infer rendering format'
-                         f' from suffix {outfile.suffix!r}'
-                         f' of outfile: {os.fspath(outfile)!r}'
-                         f' (unknown format: {format_!r},'
-                         ' provide outfile with a suffix'
-                         f' from {get_supported_suffixes()!r})')
+        raise ValueError("cannot infer rendering format"
+                         f" from suffix {outfile.suffix!r}"
+                         f" of outfile: {os.fspath(outfile)!r}"
+                         f" (unknown format: {format_!r},"
+                         " provide outfile with a suffix"
+                         f" from {get_supported_suffixes()!r})")
     return format_
 
 
-def get_outfile(filepath: typing.Union[os.PathLike, str], *,
+def get_outfile(filepath: os.PathLike | str, *,
                 format: str,
-                renderer: typing.Optional[str] = None,
-                formatter: typing.Optional[str] = None) -> pathlib.Path:
+                renderer: str | None = None,
+                formatter: str | None = None) -> pathlib.Path:
     """Return ``filepath`` + ``[[.formatter].renderer].format``.
 
-    See also:
+    See Also:
         https://www.graphviz.org/doc/info/command.html#-O
+
     """
     filepath = _tools.promote_pathlike(filepath)
 
@@ -144,25 +143,25 @@ def get_outfile(filepath: typing.Union[os.PathLike, str], *,
     parameters.verify_formatter(formatter, required=False)
 
     suffix_args = (formatter, renderer, format)
-    suffix = '.'.join(a for a in suffix_args if a is not None)
-    return filepath.with_suffix(f'{filepath.suffix}.{suffix}')
+    suffix = ".".join(a for a in suffix_args if a is not None)
+    return filepath.with_suffix(f"{filepath.suffix}.{suffix}")
 
 
-def get_filepath(outfile: typing.Union[os.PathLike, str]) -> pathlib.Path:
+def get_filepath(outfile: os.PathLike | str) -> pathlib.Path:
     """Return ``outfile.with_suffix('.gv')``."""
     outfile = _tools.promote_pathlike(outfile)
-    return outfile.with_suffix(f'.{DEFAULT_SOURCE_EXTENSION}')
+    return outfile.with_suffix(f".{DEFAULT_SOURCE_EXTENSION}")
 
 
 @typing.overload
 def render(engine: str,
            format: str,
-           filepath: typing.Union[os.PathLike, str],
-           renderer: typing.Optional[str] = ...,
-           formatter: typing.Optional[str] = ...,
-           neato_no_op: typing.Union[bool, int, None] = ...,
+           filepath: os.PathLike | str,
+           renderer: str | None = ...,
+           formatter: str | None = ...,
+           neato_no_op: bool | int | None = ...,
            quiet: bool = ..., *,
-           outfile: typing.Union[os.PathLike, str, None] = ...,
+           outfile: os.PathLike | str | None = ...,
            raise_if_result_exists: bool = ...,
            overwrite_filepath: bool = ...) -> str:
     """Require ``format`` and ``filepath`` with default ``outfile=None``."""
@@ -170,13 +169,13 @@ def render(engine: str,
 
 @typing.overload
 def render(engine: str,
-           format: typing.Optional[str] = ...,
-           filepath: typing.Union[os.PathLike, str, None] = ...,
-           renderer: typing.Optional[str] = ...,
-           formatter: typing.Optional[str] = ...,
-           neato_no_op: typing.Union[bool, int, None] = ...,
+           format: str | None = ...,
+           filepath: os.PathLike | str | None = ...,
+           renderer: str | None = ...,
+           formatter: str | None = ...,
+           neato_no_op: bool | int | None = ...,
            quiet: bool = False, *,
-           outfile: typing.Union[os.PathLike, str, None] = ...,
+           outfile: os.PathLike | str | None = ...,
            raise_if_result_exists: bool = ...,
            overwrite_filepath: bool = ...) -> str:
     """Optional ``format`` and ``filepath`` with given ``outfile``."""
@@ -184,13 +183,13 @@ def render(engine: str,
 
 @typing.overload
 def render(engine: str,
-           format: typing.Optional[str] = ...,
-           filepath: typing.Union[os.PathLike, str, None] = ...,
-           renderer: typing.Optional[str] = ...,
-           formatter: typing.Optional[str] = ...,
-           neato_no_op: typing.Union[bool, int, None] = ...,
+           format: str | None = ...,
+           filepath: os.PathLike | str | None = ...,
+           renderer: str | None = ...,
+           formatter: str | None = ...,
+           neato_no_op: bool | int | None = ...,
            quiet: bool = False, *,
-           outfile: typing.Union[os.PathLike, str, None] = ...,
+           outfile: os.PathLike | str | None = ...,
            raise_if_result_exists: bool = ...,
            overwrite_filepath: bool = ...) -> str:
     """Required/optional ``format`` and ``filepath`` depending on ``outfile``."""
@@ -198,13 +197,13 @@ def render(engine: str,
 
 @_tools.deprecate_positional_args(supported_number=3)
 def render(engine: str,
-           format: typing.Optional[str] = None,
-           filepath: typing.Union[os.PathLike, str, None] = None,
-           renderer: typing.Optional[str] = None,
-           formatter: typing.Optional[str] = None,
-           neato_no_op: typing.Union[bool, int, None] = None,
+           format: str | None = None,
+           filepath: os.PathLike | str | None = None,
+           renderer: str | None = None,
+           formatter: str | None = None,
+           neato_no_op: bool | int | None = None,
            quiet: bool = False, *,
-           outfile: typing.Union[os.PathLike, str, None] = None,
+           outfile: os.PathLike | str | None = None,
            raise_if_result_exists: bool = False,
            overwrite_filepath: bool = False) -> str:
     r"""Render file with ``engine`` into ``format`` and return result filename.
@@ -271,12 +270,13 @@ def render(engine: str,
         (e.g. ``[image=images/camelot.png]``)
         can be given as paths relative to the DOT source file.
 
-    See also:
+    See Also:
         Upstream docs: https://www.graphviz.org/doc/info/command.html
+
     """
     if raise_if_result_exists and overwrite_filepath:
-        raise ValueError('overwrite_filepath cannot be combined'
-                         ' with raise_if_result_exists')
+        raise ValueError("overwrite_filepath cannot be combined"
+                         " with raise_if_result_exists")
 
     filepath, outfile = map(_tools.promote_pathlike, (filepath, outfile))
 
@@ -287,29 +287,29 @@ def render(engine: str,
             filepath = get_filepath(outfile)
 
         if (not overwrite_filepath and outfile.name == filepath.name
-            and outfile.resolve() == filepath.resolve()):  # noqa: E129
-            raise ValueError(f'outfile {outfile.name!r} must be different'
-                             f' from input file {filepath.name!r}'
-                             ' (pass overwrite_filepath=True to override)')
+            and outfile.resolve() == filepath.resolve()):
+            raise ValueError(f"outfile {outfile.name!r} must be different"
+                             f" from input file {filepath.name!r}"
+                             " (pass overwrite_filepath=True to override)")
 
         outfile_arg = (outfile.resolve() if outfile.parent != filepath.parent
                        else outfile.name)
 
         # https://www.graphviz.org/doc/info/command.html#-o
-        args = ['-o', outfile_arg, filepath.name]
+        args = ["-o", outfile_arg, filepath.name]
     elif filepath is None:
-        raise exceptions.RequiredArgumentError('filepath: (required if outfile is not given,'
-                                               f' got {filepath!r})')
+        raise exceptions.RequiredArgumentError("filepath: (required if outfile is not given,"
+                                               f" got {filepath!r})")
     elif format is None:
-        raise exceptions.RequiredArgumentError('format: (required if outfile is not given,'
-                                               f' got {format!r})')
+        raise exceptions.RequiredArgumentError("format: (required if outfile is not given,"
+                                               f" got {format!r})")
     else:
         outfile = get_outfile(filepath,
                               format=format,
                               renderer=renderer,
                               formatter=formatter)
         # https://www.graphviz.org/doc/info/command.html#-O
-        args = ['-O', filepath.name]
+        args = ["-O", filepath.name]
 
     cmd = dot_command.command(engine, format,
                               renderer=renderer,
@@ -317,11 +317,11 @@ def render(engine: str,
                               neato_no_op=neato_no_op)
 
     if raise_if_result_exists and os.path.exists(outfile):
-        raise exceptions.FileExistsError(f'output file exists: {os.fspath(outfile)!r}')
+        raise exceptions.FileExistsError(f"output file exists: {os.fspath(outfile)!r}")
 
     cmd += args
 
-    assert filepath is not None, 'work around pytype false alarm'
+    assert filepath is not None, "work around pytype false alarm"
 
     execute.run_check(cmd,
                       cwd=filepath.parent if filepath.parent.parts else None,

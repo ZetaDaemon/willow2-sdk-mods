@@ -1,13 +1,9 @@
 """Mixin classes used to inherit parameter functionality."""
 
-import typing
 
-from . import engines
-from . import formats
-from . import renderers
-from . import formatters
+from . import engines, formats, formatters, renderers
 
-__all__ = ['Parameters']
+__all__ = ["Parameters"]
 
 
 class Parameters(engines.Engine, formats.Format,
@@ -15,10 +11,10 @@ class Parameters(engines.Engine, formats.Format,
     """Parameters for calling ``graphviz.render()`` and ``graphviz.pipe()``."""
 
     def _get_parameters(self, *,
-                        engine: typing.Optional[str] = None,
-                        format: typing.Optional[str] = None,
-                        renderer: typing.Optional[str] = None,
-                        formatter: typing.Optional[str] = None,
+                        engine: str | None = None,
+                        format: str | None = None,
+                        renderer: str | None = None,
+                        formatter: str | None = None,
                         verify: bool = False,
                         **kwargs):
         if engine is None:

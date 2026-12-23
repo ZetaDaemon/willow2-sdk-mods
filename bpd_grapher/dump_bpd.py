@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 from io import TextIOWrapper
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -8,12 +9,11 @@ from typing import TYPE_CHECKING
 import unrealsdk
 from command_extensions.builtins import obj_name_splitter
 from mods_base import command
-import importlib
+
 from bpd_grapher.bpd_helper import bpd_helper
 
 importlib.reload(bpd_helper)
 if TYPE_CHECKING:
-    from bl2.Engine import BehaviorBase
     from bl2.GearboxFramework import BehaviorProviderDefinition
 
 outfile = Path(__file__).parent / "bpd_dump.py"

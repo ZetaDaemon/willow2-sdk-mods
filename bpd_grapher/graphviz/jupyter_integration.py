@@ -4,43 +4,46 @@ import typing
 
 from . import piping
 
-__all__ = ['JUPYTER_FORMATS',
-           'SUPPORTED_JUPYTER_FORMATS', 'DEFAULT_JUPYTER_FORMAT',
-           'get_jupyter_format_mimetype',
-           'JupyterIntegration']
+__all__ = [
+    "DEFAULT_JUPYTER_FORMAT",
+    "JUPYTER_FORMATS",
+    "SUPPORTED_JUPYTER_FORMATS",
+    "JupyterIntegration",
+    "get_jupyter_format_mimetype",
+]
 
-_IMAGE_JPEG = 'image/jpeg'
+_IMAGE_JPEG = "image/jpeg"
 
-JUPYTER_FORMATS = {'jpeg': _IMAGE_JPEG,
-                   'jpg': _IMAGE_JPEG,
-                   'png': 'image/png',
-                   'svg': 'image/svg+xml'}
+JUPYTER_FORMATS = {"jpeg": _IMAGE_JPEG,
+                   "jpg": _IMAGE_JPEG,
+                   "png": "image/png",
+                   "svg": "image/svg+xml"}
 
 SUPPORTED_JUPYTER_FORMATS = set(JUPYTER_FORMATS)
 
-DEFAULT_JUPYTER_FORMAT = next(_ for _ in SUPPORTED_JUPYTER_FORMATS if _ == 'svg')
+DEFAULT_JUPYTER_FORMAT = next(_ for _ in SUPPORTED_JUPYTER_FORMATS if _ == "svg")
 
-MIME_TYPES = {'image/jpeg': '_repr_image_jpeg',
-              'image/png': '_repr_image_png',
-              'image/svg+xml': '_repr_image_svg_xml'}
+MIME_TYPES = {"image/jpeg": "_repr_image_jpeg",
+              "image/png": "_repr_image_png",
+              "image/svg+xml": "_repr_image_svg_xml"}
 
 assert MIME_TYPES.keys() == set(JUPYTER_FORMATS.values())
 
-SVG_ENCODING = 'utf-8'
+SVG_ENCODING = "utf-8"
 
 
 def get_jupyter_format_mimetype(jupyter_format: str) -> str:
     try:
         return JUPYTER_FORMATS[jupyter_format]
     except KeyError:
-        raise ValueError(f'unknown jupyter_format: {jupyter_format!r}'
-                         f' (must be one of {sorted(JUPYTER_FORMATS)})')
+        raise ValueError(f"unknown jupyter_format: {jupyter_format!r}"
+                         f" (must be one of {sorted(JUPYTER_FORMATS)})")
 
 
 def get_jupyter_mimetype_format(mimetype: str) -> str:
     if mimetype not in MIME_TYPES:
-        raise ValueError(f'unsupported mimetype: {mimetype!r}'
-                         f' (must be one of {sorted(MIME_TYPES)})')
+        raise ValueError(f"unsupported mimetype: {mimetype!r}"
+                         f" (must be one of {sorted(MIME_TYPES)})")
 
     assert mimetype in JUPYTER_FORMATS.values()
 
@@ -57,9 +60,9 @@ class JupyterIntegration(piping.Pipe):
     _jupyter_mimetype = get_jupyter_format_mimetype(DEFAULT_JUPYTER_FORMAT)
 
     def _repr_mimebundle_(self,
-                          include: typing.Optional[typing.Iterable[str]] = None,
-                          exclude: typing.Optional[typing.Iterable[str]] = None,
-                          **_) -> typing.Dict[str, typing.Union[bytes, str]]:
+                          include: typing.Iterable[str] | None = None,
+                          exclude: typing.Iterable[str] | None = None,
+                          **_) -> dict[str, bytes | str]:
         r"""Return the rendered graph as IPython mimebundle.
 
         Args:
@@ -87,11 +90,12 @@ class JupyterIntegration(piping.Pipe):
             >>> list(dot._repr_mimebundle_(include=['image/png', 'image/jpeg']))
             ['image/jpeg', 'image/png']
 
-        See also:
+        See Also:
             IPython documentation:
             - https://ipython.readthedocs.io/en/stable/api/generated/IPython.display.html#functions
             - https://ipython.readthedocs.io/en/stable/config/integrating.html#MyObject._repr_mimebundle_  # noqa: E501
             - https://nbviewer.org/github/ipython/ipython/blob/master/examples/IPython%20Kernel/Custom%20Display%20Logic.ipynb#Custom-Mimetypes-with-_repr_mimebundle_  # noqa: E501
+
         """
         include = set(include) if include is not None else {self._jupyter_mimetype}
         include -= set(exclude or [])
@@ -101,12 +105,12 @@ class JupyterIntegration(piping.Pipe):
 
     def _repr_image_jpeg(self) -> bytes:
         """Return the rendered graph as JPEG bytes."""
-        return self.pipe(format='jpeg')
+        return self.pipe(format="jpeg")
 
     def _repr_image_png(self) -> bytes:
         """Return the rendered graph as PNG bytes."""
-        return self.pipe(format='png')
+        return self.pipe(format="png")
 
     def _repr_image_svg_xml(self) -> str:
         """Return the rendered graph as SVG string."""
-        return self.pipe(format='svg', encoding=SVG_ENCODING)
+        return self.pipe(format="svg", encoding=SVG_ENCODING)

@@ -1,23 +1,18 @@
 """Mixin classes used by Base subclasses to inherit backend functionality."""
 
 import os
-import typing
 
 from .. import parameters
+from . import piping, rendering, unflattening, viewing
 
-from . import piping
-from . import rendering
-from . import unflattening
-from . import viewing
-
-__all__ = ['Render', 'Pipe', 'Unflatten', 'View']
+__all__ = ["Pipe", "Render", "Unflatten", "View"]
 
 
 class Render(parameters.Parameters):
     """Parameters for calling and calling ``graphviz.render()``."""
 
     def _get_render_parameters(self,
-                               outfile: typing.Union[os.PathLike, str, None] = None,
+                               outfile: os.PathLike | str | None = None,
                                raise_if_result_exists: bool = False,
                                overwrite_source: bool = False,
                                **kwargs):
@@ -25,7 +20,7 @@ class Render(parameters.Parameters):
         kwargs.update(outfile=outfile,
                       raise_if_result_exists=raise_if_result_exists,
                       overwrite_filepath=overwrite_source)
-        return [kwargs.pop('engine'), kwargs.pop('format')], kwargs
+        return [kwargs.pop("engine"), kwargs.pop("format")], kwargs
 
     @property
     def _render(_):  # noqa: N805
@@ -42,7 +37,7 @@ class Pipe(parameters.Parameters):
 
     def _get_pipe_parameters(self, **kwargs):
         kwargs = self._get_parameters(**kwargs)
-        return [kwargs.pop('engine'), kwargs.pop('format')], kwargs
+        return [kwargs.pop("engine"), kwargs.pop("format")], kwargs
 
     @property
     def _pipe_lines(_):  # noqa: N805
@@ -65,7 +60,8 @@ class Unflatten:
 
 class View:
     """Open filepath with its default viewing application
-        (platform-specific)."""
+    (platform-specific).
+    """
 
     _view_darwin = staticmethod(viewing.view_darwin)
 
