@@ -30,7 +30,7 @@ from .item_codes import (
 from .saves import PlayerSaveData, get_save_path, get_stash_path
 
 if TYPE_CHECKING:
-    from bl2.WillowGame import PlayerSaveGame, WillowInventoryStorage
+    from common.WillowGame import PlayerSaveGame, WillowInventoryStorage
 
 LegacyRecord = dict[str, Any]
 
@@ -92,14 +92,8 @@ def _read_legacy(saves_dir: Path, stem: str) -> tuple[Path, bytes, dict[str, Leg
 
     version = document.get("save_version", 1)
     if version == 2 and isinstance(document.get("items"), dict):
-        records = {
-            item_id: record
-            for item_id, record in document["items"].items()
-            if isinstance(record, dict)
-        }
-    elif version == 1 and all(
-        isinstance(document.get(section), dict) for section in ("replacements", "new_items")
-    ):
+        records = {item_id: record for item_id, record in document["items"].items() if isinstance(record, dict)}
+    elif version == 1 and all(isinstance(document.get(section), dict) for section in ("replacements", "new_items")):
         records = {}
         replacements = document["replacements"]
         snapshots = document["new_items"]
@@ -189,7 +183,9 @@ def _commit_import(
 
 
 def import_inventory(
-    save: PlayerSaveGame, save_data: PlayerSaveData, sanity_saver_saves: Path
+    save: PlayerSaveGame,
+    save_data: PlayerSaveData,
+    sanity_saver_saves: Path,
 ) -> int:
     """Import matching character records before the normal inventory restore pass."""
     save_id = save.SaveGameId
@@ -258,7 +254,10 @@ def import_inventory(
 
 
 def import_bank(
-    bank: WillowInventoryStorage, save_id: int, save_data: PlayerSaveData, sanity_saver_saves: Path
+    bank: WillowInventoryStorage,
+    save_id: int,
+    save_data: PlayerSaveData,
+    sanity_saver_saves: Path,
 ) -> int:
     """Import matching live bank entries after Open and before the bank restore pass."""
     if save_id < 0 or not bank.ChestIsOpen:
@@ -274,7 +273,9 @@ def import_bank(
 
 
 def import_stash(
-    stash: WillowInventoryStorage, save_data: PlayerSaveData, sanity_saver_saves: Path
+    stash: WillowInventoryStorage,
+    save_data: PlayerSaveData,
+    sanity_saver_saves: Path,
 ) -> int:
     """Import matching live stash entries into the shared stash save after Open."""
     if not stash.ChestIsOpen:
@@ -330,7 +331,11 @@ def _import_storage(
 
 
 def _try_convert(
-    definition: Any, record: LegacyRecord, item_id: str, *, is_weapon: bool
+    definition: Any,
+    record: LegacyRecord,
+    item_id: str,
+    *,
+    is_weapon: bool,
 ) -> str | None:
     try:
         return _convert_code(definition, record, is_weapon=is_weapon)

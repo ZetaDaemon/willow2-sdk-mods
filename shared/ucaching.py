@@ -1,3 +1,4 @@
+# ruff: noqa: INP001
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -5,7 +6,7 @@ import unrealsdk
 from unrealsdk.unreal import UClass, UObject, WeakPointer
 
 
-class ObjReference[T: UObject = UObject](ABC):
+class _ObjReference[T: UObject = UObject](ABC):
     """Reference to an object.
 
     Object is saved with a weak pointer after looking it up.
@@ -29,7 +30,7 @@ class ObjReference[T: UObject = UObject](ABC):
 
 
 @dataclass
-class ObjReferenceByName[T: UObject = UObject](ObjReference[T]):
+class ObjReferenceByName[T: UObject = UObject](_ObjReference[T]):
     """Reference to an object by name."""
 
     cls: UClass | str
@@ -41,14 +42,14 @@ class ObjReferenceByName[T: UObject = UObject](ObjReference[T]):
 
 
 @dataclass
-class ObjReferenceConstructed[T: UObject = UObject](ObjReference[T]):
+class ObjReferenceConstructed[T: UObject = UObject](_ObjReference[T]):
     """Reference to an object that should be constructed."""
 
     cls: UClass | str
-    outer: ObjReference | None = None
+    outer: _ObjReference | None = None
     name: str = "None"
     flags: int = 0
-    template: ObjReference | None = None
+    template: _ObjReference | None = None
 
     def get_object(self) -> T:
         """Construct the object."""

@@ -6,7 +6,7 @@ from .saves import load_player_save, save_player_save
 RETURN_BUTTON = OptionBoxButton("Quit", "Return to the main menu.")
 CONTINUE_BUTTON = OptionBoxButton("Continue", "Continue playing.")
 CONTINUE_PURGE_BUTTON = OptionBoxButton(
-    "Continue and Purge", "Continue playing and purge any broken item backups."
+    "Continue and Purge", "Continue playing and purge any broken item backups.",
 )
 
 

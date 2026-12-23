@@ -1,3 +1,4 @@
+# ruff: noqa: D103
 from __future__ import annotations
 
 from contextlib import ExitStack
@@ -5,7 +6,6 @@ from copy import copy
 from typing import TYPE_CHECKING, Any, cast
 
 import unrealsdk
-from mods_base import hook
 from unrealsdk import logging
 from unrealsdk.hooks import Block, Type
 
@@ -27,10 +27,10 @@ from .item_codes import ItemCodeDecodeError, apply_modded_item_code, get_item_co
 from .sanity_saver_importer import find_sanity_saver_saves, import_bank, import_inventory, import_stash
 from .saves import PlayerSaveData, load_player_save, load_stash_save, save_player_save, save_stash_save
 from .settings import IGNORE_LOAD_WARNING, PROTECT_ITEMS, REFRESH_VENDORS, REMOVE_MODDED_GROUND_ITEMS
+from .typed_hook import hook
 from .ui import LOAD_WARNING_BOX
 
 if TYPE_CHECKING:
-    from bl2.Engine import Actor, WillowInventoryDefinition
     from bl2.WillowGame import (
         PlayerSaveGame,
         PlayerStandIn,
@@ -40,9 +40,11 @@ if TYPE_CHECKING:
         WillowPickup,
         WillowPlayerController,
         WillowPlayerPawnDataManager,
+        WillowSaveGameManager,
         WillowVendingMachine,
         WillowWeaponTypes,
     )
+    from common.Engine import Actor, WillowInventoryDefinition
     from unrealsdk.unreal import BoundFunction, WrappedStruct
 
     ItemDefinitionData = WillowItemTypes.ItemDefinitionData
@@ -63,7 +65,7 @@ WILLOW_INVENTORY_MANGER_CLASS = unrealsdk.find_class("WillowInventoryManager")
 _disk_saves: list[ExitStack] = []
 
 
-@hook("WillowGame.WillowPlayerController:GeneratePlayerSaveGame")  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowPlayerController:GeneratePlayerSaveGame")
 def generate_save(obj: WillowPlayerController, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
     inv_manager = obj.GetPawnInventoryManager()
     if inv_manager is None:
@@ -84,10 +86,10 @@ def generate_save(obj: WillowPlayerController, _args: WrappedStruct, _ret: Any, 
 
 @hook("WillowGame.WillowSaveGameManager:SaveGame")
 def prepare_disk_save(
-    _obj: Any,
-    args: WrappedStruct,
-    _ret: Any,
-    _func: BoundFunction,
+    _obj: WillowSaveGameManager,
+    args: WillowSaveGameManager.SaveGame.args,
+    _ret: WillowSaveGameManager.SaveGame.ret,
+    _func: WillowSaveGameManager.SaveGame,
 ) -> None:
     """Remove registered modded assets before disk serialization."""
     restore = ExitStack()
@@ -132,7 +134,7 @@ def finish_disk_save(*_: Any) -> None:
         _disk_saves.pop().close()
 
 
-@hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame")  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame")
 def load_save(
     obj: WillowPlayerController,
     args: WillowPlayerController.LoadPlayerSaveGame.args,
@@ -165,14 +167,14 @@ def load_save(
     save_player_save(save.SaveGameId, save_data)
 
 
-@hook("WillowGame.WillowInventoryStorage:Close")  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowInventoryStorage:Close")
 def close_storage(obj: WillowInventoryStorage, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
     if not obj.ChestIsOpen:
         return
 
     outer = cast("WillowInventoryManager | None", obj.Outer)
 
-    if outer is None or not outer.Class._inherits(WILLOW_INVENTORY_MANGER_CLASS):
+    if outer is None or not outer.Class._inherits(WILLOW_INVENTORY_MANGER_CLASS):  # noqa: SLF001
         return
 
     owner = cast("WillowPlayerController | None", outer.GetOwningPlayerController())
@@ -195,19 +197,20 @@ def close_storage(obj: WillowInventoryStorage, _args: WrappedStruct, _ret: Any, 
     saver(save_data)
 
 
-@hook("WillowGame.WillowInventoryStorage:Open", Type.POST)  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowInventoryStorage:Open", Type.POST)
 def open_storage(
     obj: WillowInventoryStorage,
     _args: WrappedStruct,
     ret: WillowInventoryStorage.Open.ret,
     _func: BoundFunction,
 ) -> None:
+
     if not obj.ChestIsOpen or not ret:
         return
 
     outer = cast("WillowInventoryManager | None", obj.Outer)
 
-    if outer is None or not outer.Class._inherits(WILLOW_INVENTORY_MANGER_CLASS):
+    if outer is None or not outer.Class._inherits(WILLOW_INVENTORY_MANGER_CLASS):  # noqa: SLF001
         return
 
     owner = cast("WillowPlayerController | None", outer.GetOwningPlayerController())
@@ -216,7 +219,9 @@ def open_storage(
 
     if obj == outer.TheBank:
         save_data = load_player_save(owner.SaveGameFileId)
-        saver = lambda the_save: save_player_save(owner.SaveGameFileId, the_save)
+
+        def saver(the_save: PlayerSaveData) -> None:
+            save_player_save(owner.SaveGameFileId, the_save)
 
         try:
             ss_path = find_sanity_saver_saves()
@@ -249,7 +254,7 @@ def validate_definition(*_: Any) -> tuple[type[Block], bool]:
     return Block, True
 
 
-@hook("WillowGame.WillowVendingMachine:SetFeaturedItem")  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowVendingMachine:SetFeaturedItem")
 def refresh_vendor(
     obj: WillowVendingMachine,
     _args: WrappedStruct,
@@ -271,7 +276,7 @@ def refresh_vendor(
     return Block
 
 
-@hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame", Type.POST)  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowPlayerController:LoadPlayerSaveGame", Type.POST)
 def post_load_save(
     obj: WillowPlayerController,
     _args: WillowPlayerController.LoadPlayerSaveGame.args,
@@ -286,7 +291,7 @@ def post_load_save(
     clear_pending_warning()
 
 
-@hook("WillowGame.WillowPickup:ShouldSaveInPopulationSystem")  # ty: ignore[invalid-argument-type]
+@hook("WillowGame.WillowPickup:ShouldSaveInPopulationSystem")
 def skip_unserializable_pickup(
     obj: WillowPickup,
     _args: WrappedStruct,
@@ -306,14 +311,14 @@ def skip_unserializable_pickup(
     return None
 
 
-@hook("WillowGame.WillowPlayerPawnDataManager:LoadPlayerPawnDataAsync")  # ty: ignore[invalid-argument-type]
-def load_data_async(
+@hook("WillowGame.WillowPlayerPawnDataManager:LoadPlayerPawnDataAsync")
+def load_data_async(  # noqa: C901, PLR0912
     _obj: WillowPlayerPawnDataManager,
     args: WillowPlayerPawnDataManager.LoadPlayerPawnDataAsync.args,
     _ret: Any,
     _func: BoundFunction,
 ) -> None:
-    if args.Payload is None or not args.Payload.Class._inherits(unrealsdk.find_class("PlayerStandIn")):
+    if args.Payload is None or not args.Payload.Class._inherits(unrealsdk.find_class("PlayerStandIn")):  # noqa: SLF001
         return
     standin = cast("PlayerStandIn", args.Payload)
     if standin.WorldInfo.GetStreamingPersistentMapName() != "menumap":
@@ -337,11 +342,12 @@ def load_data_async(
 
         try:
             def_data, missing = apply_modded_item_code(record["code"], weapon.WeaponDefinitionData, warn_missing=False)
+            def_data = cast("WeaponDefinitionData", def_data)
         except ItemCodeDecodeError:
             continue
 
         if not missing:
-            weapon.WeaponDefinitionData = def_data  # ty: ignore[invalid-assignment]
+            weapon.WeaponDefinitionData = def_data
 
     for item in save.ItemData:
         if not item.bEquipped:
@@ -352,8 +358,9 @@ def load_data_async(
 
         try:
             def_data, missing = apply_modded_item_code(record["code"], item.DefinitionData, warn_missing=False)
+            def_data = cast("ItemDefinitionData", def_data)
         except ItemCodeDecodeError:
             continue
 
         if not missing:
-            item.DefinitionData = def_data  # ty: ignore[invalid-assignment]
+            item.DefinitionData = def_data

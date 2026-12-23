@@ -23,8 +23,8 @@ except ModuleNotFoundError as exc:
     coop_lib = None
 
 if TYPE_CHECKING:
-    from bl2.Engine import WillowInventory
-    from bl2.WillowGame import WillowItem, WillowItemTypes, WillowWeapon, WillowWeaponTypes
+    from common.Engine import WillowInventory
+    from common.WillowGame import WillowItem, WillowItemTypes, WillowWeapon, WillowWeaponTypes
 
     ItemDefinitionData = WillowItemTypes.ItemDefinitionData
     WeaponDefinitionData = WillowWeaponTypes.WeaponDefinitionData
@@ -41,7 +41,8 @@ WILLOW_ITEM_CLASS = unrealsdk.find_class("WillowItem")
 
 
 GAME_PREFIX = {Game.BL2: "BL2MODDED", Game.TPS: "BLOZMODDED", Game.AoDK: "AODKMODDED"}.get(
-    _game := Game.get_current(), _game.name or ""
+    _game := Game.get_current(),
+    _game.name or "",
 )
 
 ZDICT = Path(__file__).parent / "zdict"
@@ -139,7 +140,10 @@ def _definition_overrides(original: DefinitionData, regenerated: DefinitionData)
 
 
 def encode_modded_code(
-    base_b64: str, overrides: dict[str, str | int | None], fields: tuple[str, ...], zdict: bytes
+    base_b64: str,
+    overrides: dict[str, str | int | None],
+    fields: tuple[str, ...],
+    zdict: bytes,
 ) -> str:
     """Encode a BL2 modded code using the format's 16 fields in wire order."""
     if not overrides or overrides.keys() - set(fields):
@@ -225,7 +229,8 @@ def unpack_mod_serial(
 
 
 def _portable_serial_input(
-    definition: DefinitionData, fields: tuple[str, ...]
+    definition: DefinitionData,
+    fields: tuple[str, ...],
 ) -> tuple[DefinitionData, dict[str, str]]:
     if coop_lib is None:
         return definition, {}
@@ -354,7 +359,8 @@ def _decode_overrides(replacements: bytes, fields: tuple[str, ...]) -> dict[str,
     try:
         decompressor = zlib.decompressobj(zdict=ZDICT_BYTES)
         payload = decompressor.decompress(
-            replacements[REPLACEMENT_DATA_OFFSET:], max_length=MAX_REPLACEMENT_PAYLOAD_SIZE
+            replacements[REPLACEMENT_DATA_OFFSET:],
+            max_length=MAX_REPLACEMENT_PAYLOAD_SIZE,
         )
     except zlib.error as exc:
         msg = "Invalid compressed replacement payload"
@@ -419,7 +425,10 @@ def _serial_has_no_primary_definition(buffer: bytearray, is_weapon: bool) -> boo
 
 
 def _apply_overrides(
-    definition: DefinitionData, overrides: dict[str, str | int | None], *, warn_missing: bool = True
+    definition: DefinitionData,
+    overrides: dict[str, str | int | None],
+    *,
+    warn_missing: bool = True,
 ) -> dict[str, str]:
     missing: dict[str, str] = {}
 

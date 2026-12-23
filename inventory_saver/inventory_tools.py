@@ -23,8 +23,8 @@ from .settings import PROTECT_ITEMS
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from bl2.Engine import WillowInventoryDefinition
-    from bl2.WillowGame import (
+    from common.Engine import WillowInventoryDefinition
+    from common.WillowGame import (
         PlayerSaveGame,
         WillowInventoryManager,
         WillowInventoryStorage,
@@ -54,12 +54,12 @@ else:
 pending_missing_parts_warning: bool = False
 
 
-def clear_pending_warning() -> None:
+def clear_pending_warning() -> None:  # noqa: D103
     global pending_missing_parts_warning
     pending_missing_parts_warning = False
 
 
-def is_pending_warning() -> bool:
+def is_pending_warning() -> bool:  # noqa: D103
     return pending_missing_parts_warning
 
 
@@ -68,7 +68,7 @@ def collect_weapon_codes(inv_manager: WillowInventoryManager) -> dict[str, Weapo
     if inv_manager is None:
         return weapons  # pyright: ignore[reportUnreachable]
 
-    *_, weapon_list = inv_manager.GetWeaponList([], True, True, EPlayerDroppability.EPD_CannotDropOrSell, True)
+    *_, weapon_list = inv_manager.GetWeaponList([], True, True, EPlayerDroppability.EPD_CannotDropOrSell, True)  # noqa: FBT003
 
     for weapon in weapon_list:
         if weapon is None or not weapon.CanBeSaved():
@@ -222,7 +222,7 @@ def restore_weapon_codes(save: PlayerSaveGame, save_data: PlayerSaveData) -> Non
                     QuickSlot=record["quick_slot"],
                     Mark=record["mark"],
                 ),
-            )
+            ),
         )
 
     new_backups: PlayerSaveItems = {
@@ -272,7 +272,7 @@ def restore_item_codes(save: PlayerSaveGame, save_data: PlayerSaveData) -> None:
                     bEquipped=record["readied"],
                     Mark=record["mark"],
                 ),
-            )
+            ),
         )
 
     new_backups: PlayerSaveItems = {
@@ -374,7 +374,10 @@ def restore_storage_codes(storage: WillowInventoryStorage, save_data: PlayerSave
             put = storage.PutWeapon
         else:
             recovered = WILLOW_ITEM_CLASS.ClassDefaultObject.CreateItemFromDef(
-                definition, pawn, record["quantity"], False
+                definition,
+                pawn,
+                record["quantity"],
+                False,
             )
             put = storage.PutItem
 
@@ -443,7 +446,7 @@ def restore_unloadable_weapons(save: PlayerSaveGame) -> None:
                     QuickSlot=entry.QuickSlot,
                     Mark=entry.Mark,
                 ),
-            )
+            ),
         )
         active.add(definition.UniqueId)
         if int(entry.QuickSlot):
@@ -495,7 +498,7 @@ def restore_unloadable_items(save: PlayerSaveGame) -> None:
                     bEquipped=entry.bEquipped,
                     Mark=entry.Mark,
                 ),
-            )
+            ),
         )
         active.add(definition.UniqueId)
         recovered.add(key)

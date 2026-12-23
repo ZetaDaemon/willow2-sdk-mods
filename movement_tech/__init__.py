@@ -21,9 +21,6 @@ from networking import add_network_functions, host
 from unrealsdk.hooks import Block, Type
 from unrealsdk.unreal import WeakPointer
 
-from movement_tech import uemath
-from movement_tech.ucaching import ObjReferenceByName
-
 if TYPE_CHECKING:
     from bl2.Core import Object
     from bl2.Engine import Actor, BehaviorBase, WorldInfo
@@ -37,12 +34,18 @@ if TYPE_CHECKING:
         WillowProjectile,
     )
 
+    from shared import uemath
+    from shared.ucaching import ObjReferenceByName
+
     EPhysics = Actor.EPhysics
     EInputEvent = Object.EInputEvent
     EBehaviorContext = BehaviorBase.EBehaviorContext
     ENetMode = WorldInfo.ENetMode
 
 else:
+    from . import uemath
+    from .ucaching import ObjReferenceByName
+
     EPhysics = unrealsdk.find_enum("EPhysics")
     EInputEvent = unrealsdk.find_enum("EInputEvent")
     EBehaviorContext = unrealsdk.find_enum("EBehaviorContext")
@@ -200,6 +203,8 @@ def on_enable() -> None:
 
 
 def _lookup_player_info(pc: WillowPlayerController) -> PlayerInfo:
+    if pc.PlayerReplicationInfo is None:
+        return PlayerInfo()
     player_id = pc.PlayerReplicationInfo.PlayerID
     if (info := PLAYERS.get(player_id)) is None:
         info = PlayerInfo()
@@ -293,16 +298,16 @@ def spawn_projectile(
 
     pawn = pc.Pawn
     projectile = ret
-    forward = uemath.Vector(pc.Rotation) * 50
+    forward = uemath.Rotator.to_vector(pc.Rotation) * 50
     projectile.MaxSpeed = GRAPPLE_PROJECTILE_SPEED.scaled_value
-    projectile.SetVelocityAndAcceleration(forward.normalize().wrapped_struct)
+    projectile.SetVelocityAndAcceleration(forward.normalize())
     info.grapple_projectile = WeakPointer(projectile)
 
     fire_beam = FIRE_BEAM()
     fire_beam.SourceOffset = uemath.Vector(
         x=pawn.CylinderComponent.CollisionRadius * -0.8,
         y=pawn.CylinderComponent.CollisionRadius * -0.5,
-    ).wrapped_struct
+    )
     fire_beam.ApplyBehaviorToContext(
         pawn,
         unrealsdk.make_struct("BehaviorKernelInfo"),  # ty: ignore[invalid-argument-type]
@@ -342,7 +347,7 @@ def player_tick(
         projectile_manager = pc.Pawn.GetLightProjMgrFor(None)
         projectile_manager.DeleteBeamsFor(projectile)
         projectile.Detonate()
-        pawn.Velocity = (uemath.Vector(pawn.Velocity) / 5.0).wrapped_struct
+        pawn.Velocity = uemath.Vector(pawn.Velocity) / 5.0
         return
     if projectile.MaxSpeed > 0:
         return
@@ -353,7 +358,7 @@ def player_tick(
     if pawn.Physics == EPhysics.PHYS_Walking:
         pawn.Velocity.Z = pawn.JumpZ
         pawn.Physics = EPhysics.PHYS_Falling
-    pawn.Velocity = (uemath.Vector(pawn.Velocity) + direction * GRAPPLE_PULL_STRENGTH.scaled_value).wrapped_struct
+    pawn.Velocity = uemath.Vector(pawn.Velocity) + direction * GRAPPLE_PULL_STRENGTH.scaled_value
     return
 
 

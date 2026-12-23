@@ -86,7 +86,7 @@ def trigger_event(  # noqa: D103
     _3: Any,
     _4: BoundFunction,
 ) -> type[Block] | None:
-    if should_autoskip(obj.Owner.ContextObject):
+    if should_autoskip(obj.Owner):
         return Block
     return None
 
