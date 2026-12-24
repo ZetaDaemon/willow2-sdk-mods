@@ -5,6 +5,28 @@ import unrealsdk
 from unrealsdk.unreal import UClass, UObject, WeakPointer
 
 
+class ClassReference[T: UClass = UClass]:
+    """Reference to a class.
+
+    Used for custom classes within a package that doesnt exist at load time.
+    """
+
+    name: str
+    fully_qualified: bool
+
+    _class_pointer: WeakPointer[T] | None = None
+
+    def __init__(self, name: str, *, fully_qualified: bool = False) -> None:
+        self.name = name
+        self.fully_qualified = fully_qualified
+
+    def __call__(self) -> T:
+        if self._class_pointer is None or (klass := self._class_pointer()) is None:
+            klass = unrealsdk.find_class(self.name, self.fully_qualified)
+            self._class_pointer = WeakPointer(klass)
+        return klass  # ty: ignore[invalid-explicit-return]
+
+
 class _ObjReference[T: UObject = UObject](ABC):
     """Reference to an object.
 

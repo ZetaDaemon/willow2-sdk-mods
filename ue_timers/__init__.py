@@ -1,12 +1,54 @@
+import atexit
+import json
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass, field
+from functools import cache
+from importlib.resources import as_file, files
 from typing import Any
 
 import unrealsdk
-from mods_base import Library, bind_all_hooks, build_mod, get_pc, hook
+from mods_base import Game, Library, ObjectFlags, bind_all_hooks, build_mod, hook
 from unrealsdk.unreal import BoundFunction, UObject, WeakPointer, WrappedStruct
 
-__all__: tuple[str, ...] = ("UnrealTimer",)
+from .ucaching import ClassReference
+
+__all__ = ["UnrealTimer", "unreal_timer"]
+
+_UE_TIMER_CLS = ClassReference("TimerLib.UETimer", fully_qualified=True)
+
+_package_resources = ExitStack()
+atexit.register(_package_resources.close)
+
+
+@cache
+def _load_timer_package() -> None:
+    game = {
+        Game.BL2: "bl2",
+        Game.TPS: "tps",
+    }[Game.get_current()]
+
+    directory = _package_resources.enter_context(
+        as_file(files(__package__) / game),
+    )
+
+    package_path = directory / "TimerLib.upk"
+    manifest_path = directory / "TimerLib.manifest.json"
+
+    if unrealsdk.load_package(str(package_path.absolute())) is None:
+        msg = f"Failed to load {package_path}"
+        raise RuntimeError(msg)
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    for class_path in manifest.get("classes", []):
+        klass = unrealsdk.find_class(class_path, fully_qualified=True)
+        klass.ObjectFlags |= ObjectFlags.KEEP_ALIVE
+        klass.ClassDefaultObject.ObjectFlags |= ObjectFlags.KEEP_ALIVE
+
+    for object_path in manifest.get("keep_alive", []):
+        obj = unrealsdk.find_object("Object", object_path)
+        obj.ObjectFlags |= ObjectFlags.KEEP_ALIVE
 
 
 @dataclass
@@ -24,40 +66,35 @@ class UnrealTimer:
 
     """
 
-    on_finish: Callable[..., None] = field(init=True)
+    on_finish: Callable[..., None]
+    auto_destroy: bool
 
     _timer_actor: WeakPointer = field(init=False, default_factory=WeakPointer)
-    _kwargs: dict[str, Any] = field(init=False, default_factory=dict)
+    _callback_kwargs: dict[str, Any] = field(init=False, default_factory=dict)
+    _loop: bool = field(init=False, default=False)
 
     def __post_init__(self) -> None:  # noqa: D105
         bind_all_hooks(self, f"{id(self)}:{id(self.on_finish)}")
 
-    @hook("Engine.Actor:Timer")
+    @hook("TimerLib.UETimer:OnFinish")
     def _timer_finish(self, obj: UObject, _2: WrappedStruct, _3: Any, _4: BoundFunction) -> None:
         if obj != self._timer_actor():
             return
-        timer_data = self._get_timer_data()
-        if timer_data is None:
-            return
-        if not timer_data.bLoop:
-            self.stop()
-        self.on_finish(**self._kwargs)
 
-    def _get_timer_actor(self) -> UObject:
-        actor: UObject | None = self._timer_actor()
+        kwargs = self._callback_kwargs
+
+        if not self._loop:
+            self._cleanup()
+
+        self.on_finish(**kwargs)
+
+    def _get_timer_actor(self) -> UObject | None:
+        actor = self._timer_actor()
         if actor is None:
-            new_actor: UObject = get_pc().WorldInfo.Spawn(unrealsdk.find_class("WillowWeapon"))
-            actor = new_actor
+            _load_timer_package()
+            actor = _UE_TIMER_CLS().ClassDefaultObject.CreateUETimer()
             self._timer_actor = WeakPointer(actor)
         return actor
-
-    def _get_timer_data(self) -> WrappedStruct | None:
-        if (timer_actor := self._timer_actor()) is None:
-            return None
-        for timer in timer_actor.Timers:
-            if timer.FuncName == "Timer":
-                return timer
-        return None
 
     def _enable_hooks(self) -> None:
         self._timer_finish.enable()
@@ -65,61 +102,53 @@ class UnrealTimer:
     def _disable_hooks(self) -> None:
         self._timer_finish.disable()
 
-    def start(self, duration: float, loop: bool, **kwargs: Any) -> None:
+    def _cleanup(self) -> None:
+        self._disable_hooks()
+        self._callback_kwargs = {}
+
+        if self.auto_destroy:
+            actor = self._timer_actor()
+            if actor is not None:
+                actor.Destroy()
+            self._timer_actor = WeakPointer()
+
+    def start(self, duration: float, loop: bool, **callback_kwargs: Any) -> None:  # noqa: FBT001
         """Start the timer.
 
         Args:
             duration: The duration of the timer.
             loop: If true the timer will restart automatically with the same values.
-            start_time: The starting time for the timer, used to make the first tick of
-                        the timer a different legnth, the value is limited to length.
-            kwargs: Optional kwargs to be passed into the callback
+            callback_kwargs: Optional kwargs to be passed into the callback
 
         """
         timer_actor = self._get_timer_actor()
-        if self.is_running():
-            msg = "Cannot start a timer that is running."
-            raise RuntimeError(msg)
-        # FuncName="Timer" is done so that Engine.Actor:Timer is called on finish.
-        timer_data = unrealsdk.make_struct(
-            "TimerData",
-            FuncName="Timer",
-            bLoop=loop,
-            Rate=duration,
-            TimerTimeDilation=1,
-            TimerObj=timer_actor,
-        )
-        timer_actor.Timers = [timer_data]
+        if timer_actor is None:
+            return
+        timer_actor.Start(duration, loop)
+        self._loop = loop
         self._enable_hooks()
-        self._kwargs = kwargs
+        self._callback_kwargs = callback_kwargs
 
     def stop(self) -> None:
         """Stop the timer. Must do this when finished with a timer so it can be removed properly."""
-        self._disable_hooks()
         timer_actor = self._timer_actor()
-        if timer_actor is None or self._get_timer_data() is None:
-            msg = "Cannot stop a timer that is not running."
-            raise RuntimeError(msg)
-        timer_actor.Timers = []
+        if timer_actor is not None:
+            timer_actor.Stop()
+        self._cleanup()
 
     def pause(self) -> None:
         """Pause the timer, does not interrupt the count."""
-        timer_data = self._get_timer_data()
-        if timer_data is None:
-            msg = "Cannot pause a timer that is not running."
-            raise RuntimeError(msg)
-        timer_data.bPaused = True
+        timer_actor = self._timer_actor()
+        if timer_actor is not None:
+            timer_actor.Pause()
 
     def resume(self) -> None:
         """Resume the timer."""
-        timer_data = self._get_timer_data()
-        if timer_data is None:
-            msg = "Cannot resume a timer that is not running."
-            raise RuntimeError(msg)
+        timer_actor = self._timer_actor()
+        if timer_actor is not None:
+            timer_actor.Resume()
 
-        timer_data.bPaused = False
-
-    def update(self, duration: float, loop: bool) -> None:
+    def update(self, duration: float, loop: bool) -> None:  # noqa: FBT001
         """Update the timer while it is running.
 
         Args:
@@ -127,23 +156,33 @@ class UnrealTimer:
             loop: If true the timer will restart automatically with the same values.
 
         """
-        timer_data = self._get_timer_data()
-        if timer_data is None:
-            return
-        timer_data.Rate = duration
-        timer_data.bLoop = loop
+        timer_actor = self._timer_actor()
+        if timer_actor is not None:
+            timer_actor.Start(duration, loop)
+            self._loop = loop
 
     def is_running(self) -> bool:
         """Check if the timer has been started."""
-        return self._get_timer_data() is not None
+        timer_actor = self._timer_actor()
+        if timer_actor is not None:
+            return timer_actor.IsRunning()
+        return False
 
     def is_paused(self) -> bool:
         """Check if the timer is paused."""
-        timer_data = self._get_timer_data()
-        if timer_data is None:
-            msg = "Timer is not running, cannot check if it is paused."
-            raise RuntimeError(msg)
-        return timer_data.bPaused
+        timer_actor = self._timer_actor()
+        if timer_actor is None or len(timer_actor.Timers) == 0:
+            return False
+        return timer_actor.Timers[0].bPaused
+
+
+def unreal_timer(auto_destroy: bool) -> Callable[[Callable[..., None]], UnrealTimer]:  # noqa: FBT001
+    """Wrap a callback function to become an UnrealTimer."""
+
+    def inner(callback: Callable[..., None]) -> UnrealTimer:
+        return UnrealTimer(callback, auto_destroy)
+
+    return inner
 
 
 build_mod(cls=Library)

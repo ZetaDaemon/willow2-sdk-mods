@@ -1,9 +1,9 @@
 [project]
 name = "ue_timers"
-version = "2"
+version = "3"
 authors = [{ name = "ZetaDaemon" }, { name = "RedxYeti" }]
 description = """\
-Library to add timers using the unreal timer functionality. 
+Library to add timers using the unreal timer functionality.
 Huge thanks to RedxYeti for the original information on how to make this work."""
 
 [project.urls]
@@ -11,9 +11,14 @@ Changelog = "https://github.com/ZetaDaemon/willow2-sdk-mods/blob/main/ue_timers/
 
 [tool.sdkmod]
 name = "UE Timers"
-version = "2"
 license = { name = "GPL3", url = "https://choosealicense.com/licenses/gpl-3.0/" }
 download = "https://github.com/ZetaDaemon/willow2-sdk-mods/releases/download/nightly/ue_timers.sdkmod"
+supported_games = ["BL2", "TPS"]
 
 [tool.sdkmod_release_script]
 files = ["*.md", "*.py"]
+
+[tool.sdkmod_release_script.wpb]
+packages = ["TimerLib"]
+output = "."
+compress = true
