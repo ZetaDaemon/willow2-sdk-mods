@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 import json
 import logging
 import os
@@ -35,7 +34,18 @@ def discover_mods() -> list[str]:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
-    mods = json.dumps(discover_mods())
+    selected = os.getenv("SELECTED_MOD", "").strip()
+    available = discover_mods()
+
+    if selected and selected not in available:
+        msg = f"Unknown mod folder: {selected}"
+        raise SystemExit(msg)
+
+    if os.getenv("FORCE_LATEST") == "true" and not selected:
+        msg = "Force Latest requires a single mod folder."
+        raise SystemExit(msg)
+
+    mods = json.dumps([selected] if selected else available)
     LOGGER.info("Discovered mods: %s", mods)
 
     if output := os.getenv("GITHUB_OUTPUT"):

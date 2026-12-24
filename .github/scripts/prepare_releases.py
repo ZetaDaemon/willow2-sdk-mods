@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any, cast
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from build_packages import build_packages
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -55,14 +57,20 @@ if __name__ == "__main__":
 
         output_file = mod_folder.with_suffix(".zip" if as_zip else ".sdkmod")
 
-        with ZipFile(output_file, "w", ZIP_DEFLATED, compresslevel=9) as zip_file:
+        with (
+            build_packages(mod_folder, data) as packages,
+            ZipFile(output_file, "w", ZIP_DEFLATED, compresslevel=9) as zip_file,
+        ):
+            zip_file.write(
+                mod_folder / "pyproject.toml",
+                f"{mod_folder.name}/pyproject.toml",
+            )
+
             for file in itertools.chain.from_iterable(mod_folder.glob(pattern) for pattern in file_types):
                 zip_file.write(file, mod_folder.name / file.relative_to(mod_folder))
 
-            zip_file.write(
-                mod_folder / "pyproject.toml",
-                mod_folder.name / (mod_folder / "pyproject.toml").relative_to(mod_folder),
-            )
+            for source, destination in packages.items():
+                zip_file.write(source, destination)
 
         with ZipFile(output_file) as archive:
             if corrupt_file := archive.testzip():

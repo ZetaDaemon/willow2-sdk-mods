@@ -5,7 +5,22 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+
   workflow_dispatch:
+    inputs:
+      mod:
+        description: "Mod folder (blank for all)"
+        type: string
+        default: ""
+
+      force_latest:
+        description: "Replace the selected mod on Latest even at the same version"
+        type: boolean
+        default: false
+
+env:
+  SELECTED_MOD: ${{ inputs.mod || '' }}
+  FORCE_LATEST: ${{ inputs.force_latest && 'true' || 'false' }}
 
 permissions:
   contents: read
@@ -70,10 +85,37 @@ jobs:
         if: "!cancelled() && steps.dependencies.outcome == 'success'"
         run: ty check --output-format github "./$MOD"
 
+      - name: Detect WPB packages
+        id: wpb
+        run: python .github/scripts/setup_wpb.py detect "./$MOD"
+
+      - name: Fetch verified WPB references
+        id: refs
+        if: >-
+          steps.wpb.outputs.required == 'true' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ secrets.WPB_REFERENCES_TOKEN }}
+        run: python .github/scripts/setup_wpb.py fetch "./$MOD"
+
+      - name: Install matching WPB release
+        if: steps.refs.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.refs.outputs.tag }}
+        run: |
+          gh release download "$TAG" --repo ZetaDaemon/willow-package-builder \
+            --pattern 'willow_package_builder-*.whl' --dir "$RUNNER_TEMP/wpb"
+          python -m pip install "$RUNNER_TEMP"/wpb/*.whl
+
       - name: Package mod
+        id: package
+        if: steps.wpb.outputs.required == 'false' || steps.refs.outputs.tag != ''
         run: python .github/scripts/prepare_releases.py "./$MOD"
 
       - name: Upload mod artifact
+        if: steps.package.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: nightly-${{ matrix.mod }}

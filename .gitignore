@@ -174,3 +174,9 @@ ruff.toml
 ty.toml
 
 .zed
+
+ue_timers/build.sh
+ue_timers/bl2
+ue_timers/tps
+
+.willow-cache

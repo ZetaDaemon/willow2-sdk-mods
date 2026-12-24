@@ -25,10 +25,16 @@ def get_mod_version(archive: Path) -> Version:
 
 
 def get_updates(versions: dict[str, str]) -> dict[Path, Version]:
-    """Find successfully built mods with newer versions."""
+    """Find successfully built mods requiring publication."""
     updates: dict[Path, Version] = {}
 
+    selected = os.getenv("SELECTED_MOD", "").strip()
+    force = os.getenv("FORCE_LATEST") == "true"
+
     for archive in sorted(DIST.iterdir()):
+        if selected and archive.stem != selected:
+            continue
+
         if archive.suffix not in {".sdkmod", ".zip"}:
             continue
 
@@ -40,6 +46,8 @@ def get_updates(versions: dict[str, str]) -> dict[Path, Version]:
             LOGGER.info("New mod: %s v%s", name, version)
         elif version > Version(previous):
             LOGGER.info("Updating %s: %s -> %s", name, previous, version)
+        elif force and name == selected and version == Version(previous):
+            LOGGER.info("Force rebuilding %s v%s", name, version)
         else:
             LOGGER.info("Skipping %s: %s <= %s", name, version, previous)
             continue
