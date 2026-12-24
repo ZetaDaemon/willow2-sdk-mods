@@ -16,11 +16,12 @@ class ClassReference[T: UClass = UClass]:
 
     _class_pointer: WeakPointer[T] | None = None
 
-    def __init__(self, name: str, *, fully_qualified: bool = False) -> None:
+    def __init__(self, name: str, *, fully_qualified: bool = False) -> None:  # noqa: D107
         self.name = name
         self.fully_qualified = fully_qualified
 
     def __call__(self) -> T:
+        """Get the UClass."""
         if self._class_pointer is None or (klass := self._class_pointer()) is None:
             klass = unrealsdk.find_class(self.name, self.fully_qualified)
             self._class_pointer = WeakPointer(klass)
