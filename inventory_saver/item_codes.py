@@ -121,6 +121,19 @@ class ItemCodeDecodeError(ValueError):
     """An item code is malformed or cannot be unpacked by the game."""
 
 
+def _remove_customization_manufacturer(
+    definition: DefinitionData,
+    overrides: dict[str, str | int | None],
+) -> None:
+    manufacturer = overrides.get("ManufacturerDefinition")
+    if not isinstance(manufacturer, str) or not manufacturer.startswith("Transient.ManufacturerDefinition_"):
+        return
+
+    primary = getattr(definition, "ItemDefinition", None)
+    if primary is not None and primary.Class._inherits(unrealsdk.find_class("UsableCustomizationItemDefinition")):
+        del overrides["ManufacturerDefinition"]
+
+
 def _definition_overrides(original: DefinitionData, regenerated: DefinitionData) -> dict[str, str | int | None]:
     if original._type != regenerated._type:
         msg = "Regenerated item has a different definition type"
@@ -310,6 +323,7 @@ def get_item_code(item: WillowInventory) -> str | None:
 
     overrides = _definition_overrides(def_data, unpacked)
     overrides.update(registered_overrides)
+    _remove_customization_manufacturer(def_data, overrides)
     if not overrides:
         return None
 
@@ -436,6 +450,7 @@ def _apply_overrides(
 ) -> dict[str, str]:
     missing: dict[str, str] = {}
 
+    _remove_customization_manufacturer(definition, overrides)
     for name, value in overrides.items():
         if isinstance(value, str):
             try:
