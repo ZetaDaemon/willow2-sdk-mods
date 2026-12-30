@@ -85,6 +85,10 @@ class Vector(_VectorBase):
         """Calculate the distance to another vector."""
         return sqrt((other.X - self.X) ** 2 + (other.Y - self.Y) ** 2 + (other.Z - self.Z) ** 2)
 
+    def dot(self, other: Object.Vector) -> float:
+        """Calculate the dot product of two vectors."""
+        return self.X * other.X + self.Y * other.Y + self.Z * other.Z
+
     def __add__(self, other: Object.Vector) -> Vector:
         """Add a vector."""
         return Vector(x=self.X + other.X, y=self.Y + other.Y, z=self.Z + other.Z)

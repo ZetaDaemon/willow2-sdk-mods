@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import Literal, overload
 
 import unrealsdk
 from unrealsdk.unreal import UClass, UObject, WeakPointer
@@ -43,10 +44,19 @@ class _ObjReference[T: UObject = UObject](ABC):
         Subclasses must implement this method.
         """
 
-    def __call__(self) -> T:
+    @overload
+    def __call__(self) -> T: ...
+    @overload
+    def __call__(self, *, may_fail: Literal[True]) -> T | None: ...
+    def __call__(self, *, may_fail: bool = False) -> T | None:
         """Get the UObject."""
         if self._obj_pointer is None or (obj := self._obj_pointer()) is None:
-            obj = self.get_object()
+            try:
+                obj = self.get_object()
+            except ValueError, RuntimeError:
+                if not may_fail:
+                    raise
+                return None
             self._obj_pointer = WeakPointer(obj)
         return obj
 
