@@ -442,14 +442,15 @@ def set_zoom_state(  # noqa: C901
                 apply_fov_modifier(weapon)
 
         case EZoomState.ZST_Zoomed:
-            if controller.bBehindView:
-                if aim_mode.value == AimZoomMode.SCOPE or (
-                    aim_mode.value == AimZoomMode.DOUBLE_CLICK and should_stop_third_person
-                ):
-                    remove_fov_modifier(weapon)
-                    controller.SetBehindView(bNewBehindView=False)
-            elif crosshair_widget is not None:
-                crosshair_widget.bScopeCrosshair = True
+            if controller.bBehindView and (
+                aim_mode.value == AimZoomMode.SCOPE
+                or (aim_mode.value == AimZoomMode.DOUBLE_CLICK and should_stop_third_person)
+            ):
+                remove_fov_modifier(weapon)
+                controller.SetBehindView(bNewBehindView=False)
+
+            if crosshair_widget is not None:
+                crosshair_widget.bScopeCrosshair = controller.bBehindView
 
             should_stop_third_person = False
 
@@ -462,6 +463,9 @@ def set_zoom_state(  # noqa: C901
         case EZoomState.ZST_NotZoomed:
             should_stop_third_person = False
             remove_fov_modifier(weapon)
+
+            if crosshair_widget is not None:
+                crosshair_widget.bScopeCrosshair = False
 
     return
 

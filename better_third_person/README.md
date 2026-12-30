@@ -6,6 +6,7 @@ Also fixes third person weapon aim, this may cause performance issues so it can 
 
 ## Changelog
 
+- 5: Fixed crosshair handling when ADS.
 - 4:
   - Added a camera shoulder setting and keybind to switch shoulders.
   - Camera settings now update while in third person.
