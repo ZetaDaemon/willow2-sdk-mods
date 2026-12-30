@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 
 import unrealsdk
-from mods_base import build_mod, get_pc, keybind
+from mods_base import BaseOption, build_mod, get_pc, keybind
 from mods_base.options import BoolOption, GroupedOption, SliderOption, SpinnerOption
 from unrealsdk.hooks import Block, Type
 from unrealsdk.unreal import WeakPointer
@@ -13,17 +13,26 @@ from unrealsdk.unreal import WeakPointer
 from .typed_hook import hook
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from bl2.Core import AttributeModifier
     from bl2.Engine import AttributeDefinition
-    from bl2.WillowGame import WillowPawn, WillowPlayerController, WillowPlayerPawn, WillowWeapon
+    from bl2.WillowGame import (
+        GlobalsDefinition,
+        HUDDefinition,
+        WillowPawn,
+        WillowPlayerController,
+        WillowPlayerPawn,
+        WillowWeapon,
+    )
 
     from shared import uemath
-    from shared.typing_utils import non_null
+    from shared.ucaching import ObjReferenceByName
 
     EZoomState = WillowWeapon.EZoomState
 else:
     from . import uemath
-    from .typing_utils import non_null
+    from .ucaching import ObjReferenceByName
 
     EZoomState = unrealsdk.find_enum("EZoomState")
 
@@ -31,11 +40,18 @@ type PreHookRet = tuple[type[Block], Any] | type[Block] | None
 
 
 class AimZoomMode(StrEnum):
-    """Aim mode possibilities."""
+    """Aim mode options."""
 
     ZOOM = "Zoom"
     SCOPE = "Scope"
     DOUBLE_CLICK = "Double Click"
+
+
+class Shoulder(StrEnum):
+    """Camera shoulder options."""
+
+    LEFT = "Left"
+    RIGHT = "Right"
 
 
 @dataclass
@@ -61,13 +77,42 @@ class ScaledSlider(SliderOption):
         self.value = value
 
 
+GLOBALS_DEF: ObjReferenceByName[GlobalsDefinition] = ObjReferenceByName(
+    "GlobalsDefinition",
+    "GD_Globals.General.Globals",
+)
+HUD_DEF: ObjReferenceByName[HUDDefinition] = ObjReferenceByName(
+    "HUDDefinition",
+    "GD_HUD.HUDDefinition",
+)
+
+cam_shoulder = SpinnerOption("Camera Shoulder", Shoulder.RIGHT, list(Shoulder), wrap_enabled=True)
 camera_scale = ScaledSlider("Camera Distance", 30, 0, 100, scale=0.1)
-horizontal_offset = ScaledSlider("Horizontal Offset", 15, -100, 100, scale=0.1)
-vertical_offset = ScaledSlider("Vertical Offset", 10, -100, 100, scale=0.1)
+horizontal_offset = ScaledSlider("Horizontal Offset", 15, 0, 100, scale=0.1)
+vertical_offset = ScaledSlider("Vertical Offset", 10, 0, 100, scale=0.1)
+
+
+def on_update_cam_settings[T: BaseOption]() -> Callable[[T, Any], None]:
+    """Set the camera settings when you change the mod settings.
+
+    This is a wrapper to basically trick the type checker, neither of the callback args are used
+    so this makes it work on any option type.
+    """
+
+    def inner(_o: T, _v: Any) -> None:
+        set_camera_settings(get_wpc())
+
+    return inner
+
+
+cam_shoulder.on_change_while_enabled = on_update_cam_settings()
+camera_scale.on_change_while_enabled = on_update_cam_settings()
+horizontal_offset.on_change_while_enabled = on_update_cam_settings()
+vertical_offset.on_change_while_enabled = on_update_cam_settings()
 
 third_person_camera_settings = GroupedOption(
     "Camera Settings",
-    [camera_scale, horizontal_offset, vertical_offset],
+    [cam_shoulder, camera_scale, horizontal_offset, vertical_offset],
 )
 
 aim_mode = SpinnerOption("Aim Mode", AimZoomMode.ZOOM, list(AimZoomMode), wrap_enabled=True)
@@ -79,21 +124,38 @@ default_third_person = BoolOption(
 )
 
 zoom_fov_modifier = ScaledSlider(
-    "Zoom FOV Modifier",
+    "ADS Zoom Reduction",
     0,
-    -100,
     0,
+    100,
     scale=0.01,
-    description="Reduce the aim fov modifier while in zoom mode. Value is a %",
+    description=(
+        "Reduce how much your field of view changes when aiming "
+        "in third person, without affecting ADS accuracy. "
+        "100% removes zoom entirely."
+    ),
 )
 interaction_distance_modifier = ScaledSlider(
     "Interaction Distance Modifier",
-    200,
+    150,
     100,
-    1000,
+    500,
+    step=10,
     scale=0.01,
     description="Increase third person interaction distance. Value is a %",
 )
+
+
+def interaction_distance_changed(
+    option: ScaledSlider,
+    new_value: float,
+) -> None:
+    """Update interaction distance while in third person."""
+    if original_interaction_distance is not None or original_pickup_range is not None:
+        update_interaction_distance(new_value * option.scale)
+
+
+interaction_distance_modifier.on_change_while_enabled = interaction_distance_changed
 
 use_aim_fix = BoolOption("Use Aim Fix", value=True, description="Fix third person weapon aim.")
 third_toggle_toggles_default = BoolOption(
@@ -102,26 +164,91 @@ third_toggle_toggles_default = BoolOption(
     description="Should the third person keybind also change 'Default Third Person'.",
 )
 
+
+@keybind("Toggle Third Person")
+def toggle_third_person_callback() -> None:  # noqa: D103
+    toggle_third_person()
+    if third_toggle_toggles_default.value:
+        default_third_person.value = is_third_person_desired
+
+
+@keybind("Switch Shoulder")
+def switch_shoulder() -> None:  # noqa: D103
+    cam_shoulder.value = Shoulder.LEFT if cam_shoulder.value == Shoulder.RIGHT else Shoulder.RIGHT
+
+
 is_third_person_desired = False
 should_stop_third_person = False
 
-DEFAULT_INTERACT_DISTANCE = 512
+original_interaction_distance: float | None = None
+original_pickup_range: float | None = None
 
 
-@hook("WillowGame.WillowPlayerController:SetBehindView")
+def get_wpc() -> WillowPlayerController:
+    """get_pc cast as a WillowPlayerController."""
+    return get_pc()  # ty: ignore[invalid-explicit-return]
+
+
+def get_horizontal_offset() -> float:
+    """Calculate the horizontal offset based on shoulder."""
+    direction = 1 if cam_shoulder.value == Shoulder.RIGHT else -1
+    return horizontal_offset.scaled_value * direction
+
+
+def set_camera_settings(pc: WillowPlayerController) -> None:
+    """Set the third person camera settings."""
+    if pc != get_pc():
+        return
+    if pc.bBehindView and (view_target := pc.MyWillowPawn) is not None:
+        view_target.CameraScale = camera_scale.scaled_value
+        view_target.CameraScaleRight = get_horizontal_offset()
+        view_target.CameraScaleUp = vertical_offset.scaled_value
+        return
+
+
+def update_interaction_distance(multiplier: float) -> None:
+    """Apply the third person interaction distance multiplier."""
+    global original_interaction_distance, original_pickup_range
+
+    if (globals_def := GLOBALS_DEF(may_fail=True)) is not None:
+        if original_interaction_distance is None:
+            original_interaction_distance = globals_def.PlayerInteractionDistance
+
+        globals_def.PlayerInteractionDistance = original_interaction_distance * multiplier
+
+    if (hud_def := HUD_DEF(may_fail=True)) is not None:
+        if original_pickup_range is None:
+            original_pickup_range = hud_def.PickupRange
+
+        hud_def.PickupRange = original_pickup_range * multiplier
+
+
+def restore_interaction_distance() -> None:
+    """Restore the previous interaction distance."""
+    global original_interaction_distance, original_pickup_range
+
+    if (globals_def := GLOBALS_DEF(may_fail=True)) is not None and original_interaction_distance is not None:
+        globals_def.PlayerInteractionDistance = original_interaction_distance
+        original_interaction_distance = None
+
+    if (hud_def := HUD_DEF(may_fail=True)) is not None and original_pickup_range is not None:
+        hud_def.PickupRange = original_pickup_range
+        original_pickup_range = None
+
+
+@hook("WillowGame.WillowPlayerController:SetBehindView", Type.POST)
 def set_behind_view(
     pc: WillowPlayerController,
-    args: WillowPlayerController.SetBehindView.args,
     *_: Any,
-) -> PreHookRet:
+) -> None:
     """Customise camera position when entering third person."""
-    if args.bNewBehindView and (view_target := pc.MyWillowPawn) is not None:
-        view_target.CameraScale = camera_scale.scaled_value
-        view_target.CameraScaleRight = horizontal_offset.scaled_value
-        view_target.CameraScaleUp = vertical_offset.scaled_value
-        pc.InteractDistance = DEFAULT_INTERACT_DISTANCE * interaction_distance_modifier.scaled_value
-        return
-    pc.InteractDistance = DEFAULT_INTERACT_DISTANCE
+    set_camera_settings(pc)
+    if pc.bBehindView:
+        update_interaction_distance(
+            interaction_distance_modifier.scaled_value,
+        )
+    else:
+        restore_interaction_distance()
 
 
 def start_third_person(pc: WillowPlayerController) -> None:  # noqa: D103
@@ -133,7 +260,6 @@ def start_third_person(pc: WillowPlayerController) -> None:  # noqa: D103
 def stop_third_person(pc: WillowPlayerController) -> None:  # noqa: D103
     global is_third_person_desired
     is_third_person_desired = False
-    pc.InteractDistance = DEFAULT_INTERACT_DISTANCE
     pc.SetBehindView(bNewBehindView=False)
 
 
@@ -150,6 +276,8 @@ def fix_third_person_state(pc: WillowPlayerController) -> None:
 
     Used for when the game overrides the setting.
     """
+    if pc != get_pc():
+        return
     if is_third_person_desired:
         start_third_person(pc)
     else:
@@ -171,8 +299,16 @@ def apply_fov_modifier(weapon: WillowWeapon) -> None:
     if attr is None:
         return
 
+    pc = get_wpc()
+    base_fov = pc.ToHFOV(
+        pc.CalculateInverseFlexibleFOV(
+            pc.GetUnmodifiedFOVAngle(),
+        ),
+    )
+
     zoom_end_fov = weapon.ZoomedEndFOVBaseValue
-    value = -1 * (70 - zoom_end_fov) * zoom_fov_modifier.scaled_value
+    zoom_delta = base_fov - zoom_end_fov
+    value = zoom_delta * zoom_fov_modifier.scaled_value
     if value == 0:
         return
 
@@ -180,7 +316,7 @@ def apply_fov_modifier(weapon: WillowWeapon) -> None:
         modifier = cast("AttributeModifier", unrealsdk.construct_object("AttributeModifier", weapon))
     else:
         attr.RemoveAttributeModifier(weapon, modifier)
-    modifier.Type = 1
+    modifier.Type = 2
     modifier.Value = value
     attr.AddAttributeModifier(weapon, modifier)
     modifier_pointer.replace(modifier)
@@ -199,13 +335,6 @@ def remove_fov_modifier(weapon: WillowWeapon) -> None:
 
     if (modifier := modifier_pointer()) is not None:
         attr.RemoveAttributeModifier(weapon, modifier)
-
-
-@keybind("Toggle Third Person")
-def toggle_third_person_callback() -> None:  # noqa: D103
-    toggle_third_person()
-    if third_toggle_toggles_default:
-        default_third_person.value = is_third_person_desired
 
 
 @hook("WillowGame.WillowPlayerController:Possess", Type.POST)
@@ -246,7 +375,7 @@ def pc_start_alt_fire(pc: WillowPlayerController, *_: Any) -> PreHookRet:
             return Block
 
     elif pc.bZoomToggle and pc.IsZoomed():
-        if is_third_person_desired:
+        if is_third_person_desired and not pc.bBehindView:
             pc.SetBehindView(bNewBehindView=True)
         pc.StopFire(1)
         return Block
@@ -261,7 +390,7 @@ def pc_stop_alt_fire(pc: WillowPlayerController, *_: Any) -> PreHookRet:
     """Handle unzoom actions."""
     if pc.bZoomToggle:
         return
-    if is_third_person_desired:
+    if is_third_person_desired and not pc.bBehindView:
         start_third_person(pc)
 
 
@@ -288,7 +417,7 @@ def display_scope(weapon: WillowWeapon, args: WillowWeapon.DisplayScope.args, *_
 
 
 @hook("WillowGame.WillowWeapon:SetZoomState")
-def set_zoom_state(
+def set_zoom_state(  # noqa: C901
     weapon: WillowWeapon,
     args: WillowWeapon.SetZoomState.args,
     *_: Any,
@@ -304,55 +433,89 @@ def set_zoom_state(
 
     controller = cast("WillowPlayerController", controller)
 
-    crosshair_widget = non_null(non_null(controller.GetHUDMovie()).CrosshairWidget)
+    hud = controller.GetHUDMovie()
+    crosshair_widget = hud.CrosshairWidget if hud is not None else None
 
     match args.NewZoomState:
-        case EZoomState.ZST_Zoomed:
-            if controller.bBehindView:
-                if aim_mode.value == AimZoomMode.SCOPE or should_stop_third_person:
-                    controller.SetBehindView(bNewBehindView=False)
-                    remove_fov_modifier(weapon)
-                    weapon.ZoomedFOV = weapon.ZoomedEndFOV
-                    should_stop_third_person = False
-            else:
-                crosshair_widget.bScopeCrosshair = True
-
         case EZoomState.ZST_ZoomingIn:
             if controller.bBehindView:
                 apply_fov_modifier(weapon)
 
+        case EZoomState.ZST_Zoomed:
+            if controller.bBehindView:
+                if aim_mode.value == AimZoomMode.SCOPE or (
+                    aim_mode.value == AimZoomMode.DOUBLE_CLICK and should_stop_third_person
+                ):
+                    remove_fov_modifier(weapon)
+                    controller.SetBehindView(bNewBehindView=False)
+            elif crosshair_widget is not None:
+                crosshair_widget.bScopeCrosshair = True
+
+            should_stop_third_person = False
+
         case EZoomState.ZST_ZoomingOut:
-            crosshair_widget.bScopeCrosshair = False
+            should_stop_third_person = False
+
+            if crosshair_widget is not None:
+                crosshair_widget.bScopeCrosshair = False
 
         case EZoomState.ZST_NotZoomed:
+            should_stop_third_person = False
             remove_fov_modifier(weapon)
+
     return
 
 
 @hook("WillowGame.WillowPlayerController:Get3rdPersonAimRotation")
-def get_adjusted_aim(
+def get_adjusted_aim(  # noqa: PLR0911
     pc: WillowPlayerController,
     args: WillowPlayerController.Get3rdPersonAimRotation.args,
     *_: Any,
 ) -> PreHookRet:
     """Fix third person aim."""
-    # Honestly I'm not even sure why this is so broken in vanilla, something about the way
-    # Weapon:CalcWeaponFire calling Actor:Trace works rather than the way this function does it.
     if not use_aim_fix.value:
         return None
+
+    if pc != get_pc() or not pc.bBehindView:
+        return None
+
     if (weapon := args.W) is None:
         return None
-    pawn = cast("WillowPlayerPawn", pc.MyWillowPawn)
-    base_aim_loc = uemath.Vector(pawn.Cached3rdPersonCamLoc)
-    base_aim_rot = uemath.Rotator(pawn.Cached3rdPersonCamRot)
-    base_aim_vec = base_aim_rot.to_vector()
-    base_aim_end = base_aim_loc + (base_aim_vec * weapon.WeaponRange)
+
+    if (pawn := pc.MyWillowPawn) is None:
+        return None
+
+    camera_loc = uemath.Vector(pawn.Cached3rdPersonCamLoc)
+    camera_rot = uemath.Rotator(pawn.Cached3rdPersonCamRot)
+    camera_dir = camera_rot.to_vector()
+    fire_loc = uemath.Vector(args.StartFireLoc)
+
+    trace_range = weapon.GetTraceRange()
+    if trace_range <= 0:
+        return None
+
+    # Account for the camera being behind the firing position.
+    camera_depth = max(
+        0.0,
+        (fire_loc - camera_loc).dot(camera_dir),
+    )
+
+    trace_end = camera_loc + (camera_dir * (trace_range + camera_depth))
+
     impact, __ = weapon.CalcWeaponFire(
-        base_aim_loc,
-        base_aim_end,
+        camera_loc,
+        trace_end,
         bTestTrace=True,
     )
-    return Block, (uemath.Vector(impact.HitLocation) - uemath.Vector(args.StartFireLoc)).to_rotator()
+
+    target_loc = uemath.Vector(impact.HitLocation)
+    aim_dir = target_loc - fire_loc
+
+    # Reject targets behind the firing position.
+    if aim_dir.dot(camera_dir) <= 0:
+        return Block, camera_rot
+
+    return Block, aim_dir.to_rotator()
 
 
 @hook("WillowGame.WillowPawn:GoFromInjuredToHealthy", Type.POST)
@@ -368,6 +531,7 @@ def await_respawn_end(pawn: WillowPlayerPawn, *_: Any) -> None:
 
 
 build_mod(
+    on_disable=restore_interaction_distance,
     options=[
         default_third_person,
         aim_mode,

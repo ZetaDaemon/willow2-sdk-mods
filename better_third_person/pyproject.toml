@@ -1,6 +1,6 @@
 [project]
 name = "better_third_person"
-version = "3"
+version = "4"
 authors = [{ name = "ZetaDaemon" }]
 description = """
 Improves the functionality of third person with camera customisation.
