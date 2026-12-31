@@ -6,6 +6,9 @@ Also fixes third person weapon aim, this may cause performance issues so it can 
 
 ## Changelog
 
+- 5.1:
+  - Improved third person weapon aim by using the current camera position and rotation.
+  - Fixed camera settings applying one change behind, causing unexpected shoulder switching when opening menus or changing perspective.
 - 5: Fixed crosshair handling when ADS.
 - 4:
   - Added a camera shoulder setting and keybind to switch shoulders.

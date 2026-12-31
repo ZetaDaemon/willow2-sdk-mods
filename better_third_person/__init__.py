@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 
 import unrealsdk
-from mods_base import BaseOption, build_mod, get_pc, keybind
+from mods_base import ValueOption, build_mod, get_pc, keybind
 from mods_base.options import BoolOption, GroupedOption, SliderOption, SpinnerOption
 from unrealsdk.hooks import Block, Type
 from unrealsdk.unreal import WeakPointer
@@ -92,14 +92,11 @@ horizontal_offset = ScaledSlider("Horizontal Offset", 15, 0, 100, scale=0.1)
 vertical_offset = ScaledSlider("Vertical Offset", 10, 0, 100, scale=0.1)
 
 
-def on_update_cam_settings[T: BaseOption]() -> Callable[[T, Any], None]:
-    """Set the camera settings when you change the mod settings.
+def on_update_cam_settings[T: ValueOption[Any]]() -> Callable[[T, Any], None]:
+    """Apply camera settings immediately when changed."""
 
-    This is a wrapper to basically trick the type checker, neither of the callback args are used
-    so this makes it work on any option type.
-    """
-
-    def inner(_o: T, _v: Any) -> None:
+    def inner(option: T, value: Any) -> None:
+        option.value = value
         set_camera_settings(get_wpc())
 
     return inner
@@ -486,11 +483,12 @@ def get_adjusted_aim(  # noqa: PLR0911
     if (weapon := args.W) is None:
         return None
 
-    if (pawn := pc.MyWillowPawn) is None:
+    if pc.MyWillowPawn is None:
         return None
 
-    camera_loc = uemath.Vector(pawn.Cached3rdPersonCamLoc)
-    camera_rot = uemath.Rotator(pawn.Cached3rdPersonCamRot)
+    __, view_loc, view_rot = pc.GetPlayerViewPoint(uemath.Vector(), uemath.Rotator(), bMustBeCurrent=True)
+    camera_loc = uemath.Vector(view_loc)
+    camera_rot = uemath.Rotator(view_rot)
     camera_dir = camera_rot.to_vector()
     fire_loc = uemath.Vector(args.StartFireLoc)
 
